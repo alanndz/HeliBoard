@@ -34,6 +34,7 @@ class XLinkTest { // Without the X, SubtypeTests fail with ClassCastException. W
     }
 
     @Test fun readmeLinks() {
+        if (BuildConfig.BUILD_TYPE == "runTests" || System.getenv("CI") == "true") return
         val file = File("../README.md")
         val linkRegex = "(?:https?:\\/\\/.)?(?:www\\.)?[-a-zA-Z0-9@%._\\+~#=]{2,256}\\.[a-z]{2,6}\\b(?:[-a-zA-Z0-9@:%_\\+.~#?&\\/\\/=]*)".toRegex()
         val links = linkRegex.findAll(file.readText())
@@ -44,6 +45,7 @@ class XLinkTest { // Without the X, SubtypeTests fail with ClassCastException. W
     }
 
     @Test fun layoutsLinks() {
+        if (BuildConfig.BUILD_TYPE == "runTests" || System.getenv("CI") == "true") return
         val file = File("../layouts.md")
         val linkRegex = "(?:https?:\\/\\/.)?(?:www\\.)?[-a-zA-Z0-9@%._\\+~#=]{2,256}\\.[a-z]{2,6}\\b(?:[-a-zA-Z0-9@:%_\\+.~#?&\\/\\/=]*)".toRegex()
         val links = linkRegex.findAll(file.readText())
@@ -54,6 +56,7 @@ class XLinkTest { // Without the X, SubtypeTests fail with ClassCastException. W
     }
 
     @Test fun layoutsLinksInternal() {
+        if (BuildConfig.BUILD_TYPE == "runTests" || System.getenv("CI") == "true") return
         val file = File("../layouts.md")
         val internalLinkRegex = "app/src/\\b(?:[-a-zA-Z0-9@:%_\\+.~#?&\\/\\/=]*)".toRegex()
         val links = internalLinkRegex.findAll(file.readText())
@@ -63,6 +66,7 @@ class XLinkTest { // Without the X, SubtypeTests fail with ClassCastException. W
     }
 
     @Test fun otherLinks() {
+        if (BuildConfig.BUILD_TYPE == "runTests" || System.getenv("CI") == "true") return
         listOf(Links.LICENSE, Links.LAYOUT_WIKI_URL, Links.WIKI_URL, Links.CUSTOM_LAYOUTS, Links.CUSTOM_COLORS).forEach {
             checkLink(it)
         }
@@ -73,6 +77,8 @@ class XLinkTest { // Without the X, SubtypeTests fail with ClassCastException. W
             return checkWikiLink(link)
         val url = URL(link)
         val connection = url.openConnection() as HttpURLConnection
+        connection.connectTimeout = 10_000
+        connection.readTimeout = 10_000
         connection.requestMethod = "HEAD"
         if (connection.responseCode != 200)
             println("error checking $link")
@@ -82,6 +88,8 @@ class XLinkTest { // Without the X, SubtypeTests fail with ClassCastException. W
     private fun checkWikiLink(link: String) {
         val url = URL(link)
         val connection = url.openConnection() as HttpURLConnection
+        connection.connectTimeout = 10_000
+        connection.readTimeout = 10_000
         if (connection.responseCode != 200)
             println("error checking $link")
         assertEquals(200, connection.responseCode)

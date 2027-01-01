@@ -19,6 +19,7 @@ jobs:
   build:
 
     runs-on: ubuntu-latest
+    timeout-minutes: 15
 
     steps:
       - uses: actions/checkout@v4
@@ -50,7 +51,7 @@ jobs:
       # testDebugUnitTest runs against unminified bytecode and falls back to the ephemeral debug
       # keystore when CI keystore secrets are unset.
       - name: Run Android unit tests
-        run: ./gradlew testDebugUnitTest
+        run: ./gradlew testDebugUnitTest --console=plain
 
       - name: Archive reports for failed job
         uses: actions/upload-artifact@v4
