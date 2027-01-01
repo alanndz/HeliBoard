@@ -16,9 +16,8 @@ fun isDeviceLocked(context: Context): Boolean {
 }
 
 fun isUserLocked(context: Context): Boolean {
-    val userManager = context.getSystemService(Context.USER_SERVICE) as UserManager
-    return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N)
-        !userManager.isUserUnlocked
-    else
-        false
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return false
+    val userManager = runCatching { context.getSystemService(Context.USER_SERVICE) as? UserManager }
+        .getOrNull() ?: return false
+    return !userManager.isUserUnlocked
 }

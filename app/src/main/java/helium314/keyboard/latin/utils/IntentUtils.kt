@@ -23,9 +23,9 @@ object IntentUtils {
         i(TAG, "Sent broadcast for intent number: $intentNumber")
     }
 
-    /** uses [type] with fallback to generic *\* if there is no activity */
+    /** uses [type] with fallback to generic wildcard type if there is no activity */
     fun getResolvableTypeIntent(context: Context, type: String): Intent {
-        val intent = Intent()
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT)
         intent.addCategory(Intent.CATEGORY_OPENABLE)
         intent.type = type
         if (intent.resolveActivity(context.packageManager) != null)
@@ -33,4 +33,9 @@ object IntentUtils {
         intent.type = "*/*"
         return intent
     }
+
+    /** Returns an ACTION_OPEN_DOCUMENT intent accepting any MIME type so files with unrecognized extensions stay selectable. */
+    fun getOpenDocumentIntent(): Intent = Intent(Intent.ACTION_OPEN_DOCUMENT)
+        .addCategory(Intent.CATEGORY_OPENABLE)
+        .setType("*/*")
 }

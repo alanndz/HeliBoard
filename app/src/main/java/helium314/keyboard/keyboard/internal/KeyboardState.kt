@@ -155,8 +155,12 @@ class KeyboardState(private val switchActions: SwitchActions) {
         setLayout(layout)
     }
 
+    private fun isNumpadOrDpad(m: Mode) = m == Mode.NUMPAD || m == Mode.DPAD
+
     fun setLayout(layout: LayoutDirective) {
-        prevLayouts.push(mode)
+        if (!(isNumpadOrDpad(mode) && isNumpadOrDpad(layout.mode()))) {
+            prevLayouts.push(mode)
+        }
         loadLayout(layout)
     }
 
@@ -192,19 +196,26 @@ class KeyboardState(private val switchActions: SwitchActions) {
         if (DebugFlags.DEBUG_ENABLED) {
             Log.d(TAG, "toggleLayout(layout=$layout, autoCapsFlags=${CapsModeUtils.flagsToString(autoCapsFlags)}, recapitalizeMode=$recapitalizeMode)")
         }
+        val directNumpadDpadSwitch = mode != layout.mode() && isNumpadOrDpad(mode) && isNumpadOrDpad(layout.mode())
         if (mode == layout.mode()) {
             loadPreviousLayout(autoCapsFlags, recapitalizeMode)
         } else {
             setLayout(layout)
         }
         if (isInLayoutSlide) {
-            prevLayouts.pop()
+            if (!directNumpadDpadSwitch) prevLayouts.pop()
             isInLayoutSlide = false
         }
     }
 
     private fun loadPreviousLayout(autoCapsFlags: Int, recapitalizeMode: RecapitalizeMode?) {
-        loadLayout(prevLayouts.pop().directive(shiftMode, autoCapsFlags, recapitalizeMode))
+        var prevMode = prevLayouts.pop()
+        if (isNumpadOrDpad(mode)) {
+            while (isNumpadOrDpad(prevMode)) {
+                prevMode = prevLayouts.pop()
+            }
+        }
+        loadLayout(prevMode.directive(shiftMode, autoCapsFlags, recapitalizeMode))
     }
 
     fun onPressKey(code: Int, pointerCount: Int, autoCapsFlags: Int, recapitalizeMode: RecapitalizeMode?) {

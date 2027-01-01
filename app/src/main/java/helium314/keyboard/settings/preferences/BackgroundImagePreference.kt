@@ -3,7 +3,6 @@ package helium314.keyboard.settings.preferences
 
 import android.app.Activity
 import android.content.Context
-import android.content.Intent
 import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -59,8 +58,7 @@ fun BackgroundImagePref(setting: Setting, isLandscape: Boolean) {
                 showErrorDialog = true
         }
     }
-    val intent = IntentUtils.getResolvableTypeIntent(ctx, "image/*")
-        .setAction(Intent.ACTION_OPEN_DOCUMENT)
+    val intent = IntentUtils.getOpenDocumentIntent()
     Preference(
         name = setting.title,
         onClick = {
@@ -116,14 +114,19 @@ fun BackgroundImagePref(setting: Setting, isLandscape: Boolean) {
 
 private fun setBackgroundImage(ctx: Context, uri: Uri, isNight: Boolean, isLandscape: Boolean): Boolean {
     val imageFile = Settings.getCustomBackgroundFile(ctx, isNight, isLandscape)
-    FileUtils.copyContentUriToNewFile(uri, ctx, imageFile)
-    KeyboardSwitcher.getInstance().setThemeNeedsReload()
     try {
-        BitmapFactory.decodeFile(imageFile.absolutePath)
+        FileUtils.copyContentUriToNewFile(uri, ctx, imageFile)
+        val bitmap = BitmapFactory.decodeFile(imageFile.absolutePath)
+        if (bitmap == null) {
+            imageFile.delete()
+            return false
+        }
+        bitmap.recycle()
     } catch (_: Exception) {
         imageFile.delete()
         return false
     }
     Settings.clearCachedBackgroundImages()
+    KeyboardSwitcher.getInstance().setThemeNeedsReload()
     return true
 }
