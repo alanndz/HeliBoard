@@ -63,6 +63,7 @@ jobs:
           echo "Using ANDROID_NDK_HOME=$NDK_DIR"
 
       - name: Build Rust core (libwinkb_core.so)
+        working-directory: rust/winkb-core
         run: |
           cargo ndk \
             -t armeabi-v7a \
@@ -70,9 +71,9 @@ jobs:
             -t x86 \
             -t x86_64 \
             --platform 21 \
-            -o app/src/main/jniLibs \
-            build --release --manifest-path rust/winkb-core/Cargo.toml
-          ls -lh app/src/main/jniLibs/*/*.so
+            -o ../../app/src/main/jniLibs \
+            build --release
+          ls -lh ../../app/src/main/jniLibs/*/*.so
 
       - name: Configure version code and optional persistent keystore
         shell: bash
