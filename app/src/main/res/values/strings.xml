@@ -721,8 +721,8 @@ New dictionary:
     <string name="theme_colors_night">Colors (night)</string>
     <!-- Option for choosing whether we use a theme that provides borders to keys -->
     <string name="key_borders">Key borders</string>
-    <!-- Option for enabling/disabling the Windows Phone caret joystick overlay -->
-    <string name="wp_caret_joystick">Caret joystick</string>
+    <!-- Option for enabling/disabling the Windows Phone cursor joystick overlay -->
+    <string name="wp_caret_joystick">Cursor joystick</string>
     <string name="wp_caret_joystick_summary">Show cursor joystick in Windows Phone style</string>
     <!-- Option for choosing whether the shift icon should be accent-colored in shift and caps lock modes -->
     <string name="accent_shifted_icon">Accented shift icon</string>
