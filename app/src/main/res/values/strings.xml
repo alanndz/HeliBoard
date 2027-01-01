@@ -212,6 +212,14 @@
     <string name="clipboard_history_retention_time">History retention time</string>
     <!-- Preferences item for showing pinned clipboard items first -->
     <string name="clipboard_history_pinned_first">Show pinned items on top</string>
+    <!-- Section header for pinned items in clipboard history -->
+    <string name="clipboard_section_pinned">Pinned</string>
+    <!-- Section header for recent (unpinned) items in clipboard history -->
+    <string name="clipboard_section_recent">Recent</string>
+    <!-- Accessibility label for quick-pin button on clipboard suggestion strip -->
+    <string name="clipboard_pin_clip">Pin clip</string>
+    <!-- Accessibility label for unpinning a clip on clipboard suggestion strip -->
+    <string name="clipboard_unpin_clip">Unpin clip</string>
     <!-- Preferences item for extending the clipboard history to files (images or others) -->
     <string name="clipboard_history_files">Add images and other files to clipboard history</string>
     <!-- Preferences item for selecting maximum combined size of clipboard history files -->
