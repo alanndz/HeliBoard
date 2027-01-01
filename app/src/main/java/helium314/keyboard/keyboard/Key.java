@@ -855,6 +855,10 @@ public class Key implements Comparable<Key> {
         mLocked = locked;
     }
 
+    public final boolean isPressedOrLocked() {
+        return mPressed || mLocked;
+    }
+
     @NonNull
     public Rect getHitBox() {
         return mHitBox;

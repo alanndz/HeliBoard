@@ -7,6 +7,7 @@
 package helium314.keyboard.keyboard;
 
 import static helium314.keyboard.keyboard.KeyboardTheme.STYLE_ROUNDED;
+import static helium314.keyboard.keyboard.KeyboardTheme.STYLE_WINDOWS_PHONE;
 
 import android.content.Context;
 import android.content.res.TypedArray;
@@ -39,6 +40,7 @@ import helium314.keyboard.latin.common.StringUtilsKt;
 import helium314.keyboard.latin.settings.Settings;
 import helium314.keyboard.latin.suggestions.MoreSuggestions;
 import helium314.keyboard.latin.suggestions.MoreSuggestionsView;
+import helium314.keyboard.latin.utils.ColorUtilKt;
 import helium314.keyboard.latin.utils.TypefaceUtils;
 
 import java.util.HashSet;
@@ -425,11 +427,16 @@ public class KeyboardView extends View {
                 }
             }
 
+            final boolean isWpPressed = mColors.getThemeStyle().equals(STYLE_WINDOWS_PHONE)
+                    && key.isPressedOrLocked()
+                    && !(this instanceof MoreSuggestionsView);
             if (key.isEnabled()) {
                 if (StringUtilsKt.isEmoji(label))
                     paint.setColor(key.selectTextColor(params) | 0xFF000000); // ignore alpha for emojis (though actually color isn't applied anyway and we could just set white)
                 else if (key.hasActionKeyBackground())
                     paint.setColor(mColors.get(ColorType.ACTION_KEY_ICON));
+                else if (isWpPressed)
+                    paint.setColor(ColorUtilKt.isBrightColor(mColors.get(ColorType.ACTION_KEY_BACKGROUND)) ? Color.DKGRAY : Color.WHITE);
                 else if (this instanceof EmojiPageKeyboardView)
                     paint.setColor(mColors.get(ColorType.EMOJI_KEY_TEXT));
                 else if (this instanceof PopupKeysKeyboardView)
@@ -459,8 +466,13 @@ public class KeyboardView extends View {
         Drawable hintIcon = (keyboard == null || !mShowsHints || hintLabel != null) ? null
                         : key.getHintIcon(keyboard.mIconsSet, params.mAnimAlpha);
         if (hintLabel != null && mShowsHints) {
+            final boolean isWpPressed = mColors.getThemeStyle().equals(STYLE_WINDOWS_PHONE)
+                    && key.isPressedOrLocked()
+                    && !(this instanceof MoreSuggestionsView);
             paint.setTextSize(key.selectHintTextSize(params) * mHintFontSizeMultiplier);
-            paint.setColor(key.selectHintTextColor(params));
+            paint.setColor(isWpPressed
+                    ? (ColorUtilKt.isBrightColor(mColors.get(ColorType.ACTION_KEY_BACKGROUND)) ? Color.DKGRAY : Color.WHITE)
+                    : key.selectHintTextColor(params));
             paint.setTypeface(KeyboardTypeface.resolve(hintLabel, Typeface.DEFAULT_BOLD));
             blendAlpha(paint, params.mAnimAlpha);
             final float labelCharHeight = TypefaceUtils.getReferenceCharHeight(paint);
@@ -525,7 +537,13 @@ public class KeyboardView extends View {
             float adjustmentY = isFunctionalKeyAndRoundedStyle
                                       ? iconSize * 0.5f
                                       : params.mHintLabelVerticalAdjustment * iconSize;
-            hintIcon.setColorFilter(key.selectHintTextColor(params), PorterDuff.Mode.MULTIPLY);
+            final boolean isWpPressed = mColors.getThemeStyle().equals(STYLE_WINDOWS_PHONE)
+                    && key.isPressedOrLocked()
+                    && !(this instanceof MoreSuggestionsView);
+            final int hintIconColor = isWpPressed
+                    ? (ColorUtilKt.isBrightColor(mColors.get(ColorType.ACTION_KEY_BACKGROUND)) ? Color.DKGRAY : Color.WHITE)
+                    : key.selectHintTextColor(params);
+            hintIcon.setColorFilter(hintIconColor, PorterDuff.Mode.MULTIPLY);
             drawIcon(canvas, hintIcon, (int)hintX, (int)(hintBaseline + adjustmentY), iconSize, iconSize);
         } else if (key.getPopupKeys() != null && ! key.hasNoPanelAutoPopupKey()
                         && (key.hasActionKeyBackground() || key.getBackgroundType() == Key.BACKGROUND_TYPE_FUNCTIONAL)) {
@@ -636,7 +654,10 @@ public class KeyboardView extends View {
     }
 
     private void setKeyIconColor(Key key, Drawable icon, Keyboard keyboard) {
-        if (key.hasActionKeyBackground()) {
+        if (key.hasActionKeyBackground()
+                || (mColors.getThemeStyle().equals(STYLE_WINDOWS_PHONE)
+                    && key.isPressedOrLocked()
+                    && !(this instanceof MoreSuggestionsView))) {
             mColors.setColor(icon, ColorType.ACTION_KEY_ICON);
         } else if (key.isShift() && keyboard != null) {
             if (keyboard.mId.getElement().isAlphabetShifted())

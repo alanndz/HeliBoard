@@ -24,6 +24,7 @@ import androidx.core.graphics.drawable.DrawableCompat
 import androidx.core.graphics.drawable.toBitmap
 import helium314.keyboard.keyboard.KeyboardTheme.Companion.STYLE_HOLO
 import helium314.keyboard.keyboard.KeyboardTheme.Companion.STYLE_MATERIAL
+import helium314.keyboard.keyboard.KeyboardTheme.Companion.STYLE_WINDOWS_PHONE
 import helium314.keyboard.latin.common.ColorType.*
 import helium314.keyboard.latin.R
 import helium314.keyboard.latin.utils.adjustLuminosityAndKeepAlpha
@@ -202,6 +203,8 @@ class DynamicColors(context: Context, override val themeStyle: String, override 
         adjustedBackgroundStateList =
             if (themeStyle == STYLE_HOLO) {
                 pressedStateList(accent, adjustedBackground)
+            } else if (themeStyle == STYLE_WINDOWS_PHONE) {
+                pressedStateList(accent, if (isNight) keyBackground else Color.WHITE)
             } else if (isNight) {
                 if (hasKeyBorders) pressedStateList(doubleAdjustedAccent, keyBackground)
                 else pressedStateList(adjustedAccent, adjustedKeyBackground)
@@ -209,12 +212,13 @@ class DynamicColors(context: Context, override val themeStyle: String, override 
                 pressedStateList(accent, Color.WHITE)
             }
 
-        val stripBackground = if (keyboardBackground == null && !hasKeyBorders) {
+        val stripBackground = if (keyboardBackground == null && !hasKeyBorders && themeStyle != STYLE_WINDOWS_PHONE) {
             if (isDarkColor(background)) 0x16ffffff else 0x11000000
         } else {
             Color.TRANSPARENT
         }
-        val pressedStripElementBackground = if (keyboardBackground == null) adjustedBackground
+        val pressedStripElementBackground = if (themeStyle == STYLE_WINDOWS_PHONE) accent
+        else if (keyboardBackground == null) adjustedBackground
         else if (isDarkColor(background)) 0x22ffffff else 0x11000000
         stripBackgroundList = pressedStateList(pressedStripElementBackground, stripBackground)
 
@@ -228,11 +232,13 @@ class DynamicColors(context: Context, override val themeStyle: String, override 
                 else pressedStateList(adjustedKeyBackground, background)
 
             keyStateList =
-                if (!isNight) pressedStateList(adjustedBackground, keyBackground)
+                if (themeStyle == STYLE_WINDOWS_PHONE) pressedStateList(accent, keyBackground)
+                else if (!isNight) pressedStateList(adjustedBackground, keyBackground)
                 else pressedStateList(adjustedKeyBackground, keyBackground)
 
             functionalKeyStateList =
-                if (!isNight) pressedStateList(doubleAdjustedFunctionalKey, functionalKey)
+                if (themeStyle == STYLE_WINDOWS_PHONE) pressedStateList(accent, if (!isNight) functionalKey else doubleAdjustedKeyBackground)
+                else if (!isNight) pressedStateList(doubleAdjustedFunctionalKey, functionalKey)
                 else pressedStateList(functionalKey, doubleAdjustedKeyBackground)
 
             actionKeyStateList =
@@ -250,7 +256,8 @@ class DynamicColors(context: Context, override val themeStyle: String, override 
                 else pressedStateList(adjustedKeyBackground, background)
 
             keyStateList =
-                if (!isNight) pressedStateList(adjustedFunctionalKey, Color.TRANSPARENT)
+                if (themeStyle == STYLE_WINDOWS_PHONE) pressedStateList(accent, Color.TRANSPARENT)
+                else if (!isNight) pressedStateList(adjustedFunctionalKey, Color.TRANSPARENT)
                 else pressedStateList(functionalKey, Color.TRANSPARENT)
 
             functionalKeyStateList =
@@ -263,7 +270,8 @@ class DynamicColors(context: Context, override val themeStyle: String, override 
                 else pressedStateList(doubleAdjustedAccent, accent)
 
             spaceBarStateList =
-                if (!isNight) pressedStateList(gesture, adjustedFunctionalKey)
+                if (themeStyle == STYLE_WINDOWS_PHONE) pressedStateList(accent, if (!isNight) adjustedFunctionalKey else spaceBar)
+                else if (!isNight) pressedStateList(gesture, adjustedFunctionalKey)
                 else pressedStateList(adjustedKeyBackground, spaceBar)
         }
         keyTextFilter = colorFilter(keyText)
@@ -421,7 +429,8 @@ class DefaultColors (
             adjustedBackground = darken(background)
             doubleAdjustedBackground = darken(adjustedBackground)
         }
-        adjustedBackgroundStateList = pressedStateList(doubleAdjustedBackground, adjustedBackground)
+        adjustedBackgroundStateList = if (themeStyle == STYLE_WINDOWS_PHONE) pressedStateList(accent, adjustedBackground)
+            else pressedStateList(doubleAdjustedBackground, adjustedBackground)
 
         val stripBackground: Int
         val pressedStripElementBackground: Int
@@ -429,6 +438,9 @@ class DefaultColors (
             stripBackground = Color.TRANSPARENT
             pressedStripElementBackground = if (isDarkColor(background)) 0x22ffffff // assume background is similar to the background color
                 else 0x11000000
+        } else if (themeStyle == STYLE_WINDOWS_PHONE) {
+            stripBackground = background
+            pressedStripElementBackground = accent
         } else if (hasKeyBorders) {
             stripBackground = background
             pressedStripElementBackground = adjustedBackground
@@ -450,21 +462,30 @@ class DefaultColors (
         adjustedBackgroundFilter = colorFilter(adjustedBackground)
         if (hasKeyBorders) {
             backgroundStateList = pressedStateList(brightenOrDarken(background, true), background)
-            keyStateList = if (themeStyle == STYLE_HOLO) pressedStateList(keyBackground, keyBackground)
-                else pressedStateList(brightenOrDarken(keyBackground, true), keyBackground)
-            functionalKeyStateList = pressedStateList(brightenOrDarken(functionalKey, true), functionalKey)
+            keyStateList = when (themeStyle) {
+                STYLE_HOLO -> pressedStateList(keyBackground, keyBackground)
+                STYLE_WINDOWS_PHONE -> pressedStateList(accent, keyBackground)
+                else -> pressedStateList(brightenOrDarken(keyBackground, true), keyBackground)
+            }
+            functionalKeyStateList = if (themeStyle == STYLE_WINDOWS_PHONE) pressedStateList(accent, functionalKey)
+                else pressedStateList(brightenOrDarken(functionalKey, true), functionalKey)
             actionKeyStateList = if (themeStyle == STYLE_HOLO) functionalKeyStateList
                 else pressedStateList(brightenOrDarken(accent, true), accent)
-            spaceBarStateList = if (themeStyle == STYLE_HOLO) pressedStateList(spaceBar, spaceBar)
-                else pressedStateList(brightenOrDarken(spaceBar, true), spaceBar)
+            spaceBarStateList = when (themeStyle) {
+                STYLE_HOLO -> pressedStateList(spaceBar, spaceBar)
+                STYLE_WINDOWS_PHONE -> pressedStateList(accent, spaceBar)
+                else -> pressedStateList(brightenOrDarken(spaceBar, true), spaceBar)
+            }
         } else {
             // need to set color to background if key borders are disabled, or there will be ugly keys
             backgroundStateList = pressedStateList(brightenOrDarken(background, true), background)
-            keyStateList = pressedStateList(keyBackground, Color.TRANSPARENT)
+            keyStateList = if (themeStyle == STYLE_WINDOWS_PHONE) pressedStateList(accent, Color.TRANSPARENT)
+                else pressedStateList(keyBackground, Color.TRANSPARENT)
             functionalKeyStateList = keyStateList
             actionKeyStateList = if (themeStyle == STYLE_HOLO) functionalKeyStateList
                 else pressedStateList(brightenOrDarken(accent, true), accent)
-            spaceBarStateList = pressedStateList(brightenOrDarken(spaceBar, true), spaceBar)
+            spaceBarStateList = if (themeStyle == STYLE_WINDOWS_PHONE) pressedStateList(accent, spaceBar)
+                else pressedStateList(brightenOrDarken(spaceBar, true), spaceBar)
         }
         keyTextFilter = colorFilter(keyText)
         actionKeyIconColorFilter = when {
@@ -570,7 +591,21 @@ class AllColors(private val colorMap: EnumMap<ColorType, Int>, override val them
     override fun get(color: ColorType): Int = colorMap[color] ?: color.default()
 
     override fun setColor(drawable: Drawable, color: ColorType) {
-        val colorStateList = stateListMap.getOrPut(color) { pressedStateList(brightenOrDarken(get(color), true), get(color)) }
+        val colorStateList = stateListMap.getOrPut(color) {
+            val normal = get(color)
+            val pressed = if (themeStyle == STYLE_WINDOWS_PHONE && (
+                    color == KEY_BACKGROUND ||
+                    color == FUNCTIONAL_KEY_BACKGROUND ||
+                    color == SPACE_BAR_BACKGROUND ||
+                    color == POPUP_KEYS_BACKGROUND ||
+                    color == STRIP_BACKGROUND
+                )) {
+                get(ACTION_KEY_BACKGROUND)
+            } else {
+                brightenOrDarken(normal, true)
+            }
+            pressedStateList(pressed, normal)
+        }
         DrawableCompat.setTintMode(drawable, PorterDuff.Mode.MULTIPLY)
         DrawableCompat.setTintList(drawable, colorStateList)
     }

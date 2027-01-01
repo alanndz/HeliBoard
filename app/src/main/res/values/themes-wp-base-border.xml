@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Copyright (C) 2015 The Android Open Source Project
+    modified
+    SPDX-License-Identifier: Apache-2.0 AND GPL-3.0-only
+-->
+<resources xmlns:android="http://schemas.android.com/apk/res/android">
+    <style name="KeyboardTheme.WindowsPhone_Base_Border"
+        parent="KeyboardTheme.WindowsPhone_Base">
+        <item name="keyboardStyle">@style/Keyboard.WindowsPhone_Base_Border</item>
+        <item name="keyboardViewStyle">@style/KeyboardView.WindowsPhone_Base_Border</item>
+        <item name="mainKeyboardViewStyle">@style/MainKeyboardView.WindowsPhone_Base_Border</item>
+        <item name="emojiPalettesViewStyle">@style/EmojiPalettesView.WindowsPhone_Base_Border</item>
+        <item name="clipboardHistoryViewStyle">@style/ClipboardHistoryView.WindowsPhone_Base_Border</item>
+        <item name="popupKeysKeyboardViewStyle">@style/PopupKeysKeyboardView.WindowsPhone_Base_Border</item>
+        <item name="suggestionStripViewStyle">@style/SuggestionStripView.WindowsPhone_Base_Border</item>
+    </style>
+
+    <style
+        name="Keyboard.WindowsPhone_Base_Border"
+        parent="Keyboard.WindowsPhone_Base"
+        >
+        <!-- This should be aligned with KeyboardTheme.THEME_ID_* -->
+        <item name="themeId">WindowsPhoneBaseBorder</item>
+    </style>
+
+    <style
+        name="KeyboardView.WindowsPhone_Base_Border"
+        parent="KeyboardView.WindowsPhone_Base">
+        <item name="android:background">@drawable/keyboard_background_lxx_base_border</item>
+        <item name="keyBackground">@drawable/btn_keyboard_key_wp_base_border</item>
+        <item name="functionalKeyBackground">@drawable/btn_keyboard_key_functional_wp_base_border</item>
+        <item name="spacebarBackground">@drawable/btn_keyboard_key_wp_base_border</item>
+    </style>
+
+    <style
+        name="MainKeyboardView.WindowsPhone_Base_Border"
+        parent="MainKeyboardView.WindowsPhone_Base">
+        <item name="android:background">@drawable/keyboard_background_lxx_base_border</item>
+        <item name="keyBackground">@drawable/btn_keyboard_key_wp_base_border</item>
+        <item name="functionalKeyBackground">@drawable/btn_keyboard_key_functional_wp_base_border</item>
+        <item name="spacebarBackground">@drawable/btn_keyboard_key_wp_base_border</item>
+    </style>
+
+    <style
+        name="EmojiPalettesView.WindowsPhone_Base_Border"
+        parent="EmojiPalettesView.WindowsPhone_Base">
+        <item name="categoryPageIndicatorBackground">@color/emoji_tab_page_indicator_background_lxx_base_border</item>
+        <item name="android:background">@drawable/keyboard_background_lxx_base_border</item>
+        <item name="keyBackground">@drawable/btn_keyboard_key_wp_base_border</item>
+        <item name="functionalKeyBackground">@drawable/btn_keyboard_key_functional_wp_base_border</item>
+        <item name="spacebarBackground">@drawable/btn_keyboard_key_wp_base_border</item>
+    </style>
+
+    <style
+        name="ClipboardHistoryView.WindowsPhone_Base_Border"
+        parent="ClipboardHistoryView.WindowsPhone_Base">
+        <item name="android:background">@drawable/keyboard_background_lxx_base_border</item>
+        <item name="keyBackground">@drawable/btn_keyboard_key_wp_base_border</item>
+        <item name="functionalKeyBackground">@drawable/btn_keyboard_key_functional_wp_base_border</item>
+    </style>
+
+    <style
+        name="PopupKeysKeyboardView.WindowsPhone_Base_Border"
+        parent="PopupKeysKeyboardView.WindowsPhone_Base">
+        <item name="android:background">@drawable/keyboard_popup_panel_background_wp_base</item>
+        <item name="keyBackground">@drawable/btn_keyboard_key_popup_wp_base</item>
+    </style>
+
+    <style
+        name="SuggestionStripView.WindowsPhone_Base_Border"
+        parent="SuggestionStripView.WindowsPhone_Base">
+        <!-- Seamless flat Metro suggestion strip matching keyboard background -->
+        <item name="android:background">@drawable/keyboard_background_lxx_base_border</item>
+    </style>
+</resources>
