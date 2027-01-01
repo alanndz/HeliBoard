@@ -6,6 +6,9 @@ import android.content.ClipData;
 import android.content.ClipDescription;
 import android.content.ClipboardManager;
 import android.os.Build;
+import android.os.PersistableBundle;
+
+import androidx.annotation.Nullable;
 
 public class ClipboardManagerCompat {
 
@@ -31,9 +34,25 @@ public class ClipboardManagerCompat {
         return System.currentTimeMillis();
     }
 
-    public static Boolean getClipSensitivity(final ClipDescription cd) {
+    public static boolean isClipSensitive(@Nullable final ClipDescription cd) {
+        if (cd == null) {
+            return false;
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            final PersistableBundle extras = cd.getExtras();
+            return extras != null && extras.getBoolean(ClipDescription.EXTRA_IS_SENSITIVE, false);
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-            return cd != null && cd.getExtras() != null && cd.getExtras().getBoolean("android.content.extra.IS_SENSITIVE");
+            final PersistableBundle extras = cd.getExtras();
+            return extras != null && extras.getBoolean("android.content.extra.IS_SENSITIVE", false);
+        }
+        return false;
+    }
+
+    @Nullable
+    public static Boolean getClipSensitivity(@Nullable final ClipDescription cd) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            return isClipSensitive(cd);
         }
         return null; // can't determine
     }

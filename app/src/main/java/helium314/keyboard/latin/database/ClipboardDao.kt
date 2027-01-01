@@ -10,6 +10,7 @@ import android.os.SystemClock
 import android.webkit.MimeTypeMap
 import androidx.core.content.FileProvider
 import androidx.core.database.getStringOrNull
+import helium314.keyboard.compat.isUserLocked
 import helium314.keyboard.latin.ClipboardHistoryEntry
 import helium314.keyboard.latin.common.FileUtils
 import helium314.keyboard.latin.settings.Defaults
@@ -145,20 +146,52 @@ class ClipboardDao private constructor(private val db: Database) {
         db.writableDatabase.update(TABLE, cv, "$COLUMN_ID = ${entry.id}", null)
     }
 
-    fun isPinned(index: Int) = cache[index].isPinned
+    fun isPinned(index: Int) = synchronized(this) { cache.getOrNull(index)?.isPinned == true }
 
-    fun getAt(index: Int) = cache[index]
+    fun getAt(index: Int) = synchronized(this) { cache.getOrNull(index) }
 
-    fun get(id: Long) = cache.first { it.id == id }
+    fun get(id: Long) = synchronized(this) { cache.firstOrNull { it.id == id } }
 
     fun getAll(): List<ClipboardHistoryEntry> = cache
 
-    fun count() = cache.size
+    fun getAllSnapshot(): List<ClipboardHistoryEntry> = synchronized(this) { cache.toList() }
 
-    fun sort() = cache.sort()
+    fun isTextPinned(text: String): Boolean = synchronized(this) {
+        cache.firstOrNull { it.text == text }?.isPinned == true
+    }
+
+    fun isTimestampPinned(timestamp: Long): Boolean = synchronized(this) {
+        cache.firstOrNull { it.timeStamp == timestamp }?.isPinned == true
+    }
+
+    fun toggleOrAddPinnedText(timestamp: Long, text: String): Boolean = synchronized(this) {
+        clearOldClips()
+        val existing = cache.firstOrNull { it.text == text }
+        if (existing != null) {
+            togglePinned(existing.id)
+            return@synchronized existing.isPinned
+        }
+        insertNewEntry(timestamp, true, text, null, null, null)
+        return@synchronized true
+    }
+
+    fun toggleOrAddPinnedUri(timestamp: Long, uri: Uri, description: ClipDescription, context: Context): Boolean? = synchronized(this) {
+        clearOldClips()
+        val existing = cache.firstOrNull { it.timeStamp == timestamp && it.filename != null }
+        if (existing != null) {
+            togglePinned(existing.id)
+            return@synchronized existing.isPinned
+        }
+        addClipUri(timestamp, true, uri, description, context)
+        return@synchronized cache.firstOrNull { it.timeStamp == timestamp && it.filename != null }?.isPinned
+    }
+
+    fun count() = synchronized(this) { cache.size }
+
+    fun sort() = synchronized(this) { cache.sort() }
 
     fun togglePinned(id: Long) = synchronized(this) {
-        val entry = cache.first { it.id == id }
+        val entry = cache.firstOrNull { it.id == id } ?: return@synchronized
         entry.isPinned = !entry.isPinned
         entry.timeStamp = System.currentTimeMillis()
         if (listener != null) {
@@ -176,8 +209,17 @@ class ClipboardDao private constructor(private val db: Database) {
     }
 
     // RecyclerView initiates this, so we don't call listener (or we'll get an IndexOutOfRangeException from RecyclerView)
-    fun deleteClipAt(index: Int) {
-        delete(listOf(cache[index]))
+    fun deleteClipAt(index: Int) = synchronized(this) {
+        val entry = cache.getOrNull(index) ?: return@synchronized
+        if (!entry.isPinned)
+            delete(listOf(entry))
+    }
+
+    fun deleteClipById(id: Long): Boolean = synchronized(this) {
+        val entry = cache.firstOrNull { it.id == id } ?: return@synchronized false
+        if (entry.isPinned) return@synchronized false
+        delete(listOf(entry))
+        return@synchronized true
     }
 
     private fun delete(entries: List<ClipboardHistoryEntry>) = synchronized(this) {
@@ -214,9 +256,10 @@ class ClipboardDao private constructor(private val db: Database) {
     }
 
     fun clear() {
-        if (count() == 0) return
+        val oldCount = count()
+        if (oldCount == 0) return
         cache.clear()
-        listener?.onClipsRemoved(0, count())
+        listener?.onClipsRemoved(0, oldCount)
         db.writableDatabase.delete(TABLE, null, null)
     }
 
@@ -275,11 +318,13 @@ class ClipboardDao private constructor(private val db: Database) {
 
         /** Returns the instance or creates a new one. Returns null if instance can't be created (e.g. no access to db due to device being locked) */
         fun getInstance(context: Context): ClipboardDao? {
+            if (isUserLocked(context)) return null
             if (instance == null)
                 try {
-                    instance = ClipboardDao(Database.getInstance(context))
-                    clipFilesDir = File(context.filesDir, "clipboard")
+                    val filesDir = context.filesDir ?: return null
+                    clipFilesDir = File(filesDir, "clipboard")
                     clipFilesDir.mkdirs()
+                    instance = ClipboardDao(Database.getInstance(context))
                     instance?.cleanupFiles(context.prefs())
                 } catch (e: Throwable) {
                     Log.e(TAG, "can't create ClipboardDao", e)
