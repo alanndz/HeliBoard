@@ -24,11 +24,11 @@
         >
         <!-- This should be aligned with KeyboardTheme.THEME_ID_* -->
         <item name="themeId">WindowsPhoneBase</item>
-        <!-- Tighter WP 8.1 Metro grid spacing -->
-        <item name="horizontalGap">0.9%p</item>
-        <item name="verticalGap">2.6%p</item>
-        <item name="keyboardTopPadding">1.6%p</item>
-        <item name="keyboardBottomPadding">3.2%p</item>
+        <!-- Balanced WP 8.1 Metro grid spacing -->
+        <item name="horizontalGap">1.2%p</item>
+        <item name="verticalGap">2.2%p</item>
+        <item name="keyboardTopPadding">1.8%p</item>
+        <item name="keyboardBottomPadding">2.8%p</item>
     </style>
 
     <style
@@ -51,7 +51,7 @@
         <item name="keyShiftedLetterHintRatio">@fraction/config_key_shifted_letter_hint_ratio_wp</item>
         <item name="keyPreviewTextRatio">@fraction/config_key_preview_text_ratio_wp</item>
         <item name="keyTextShadowRadius">-1.0</item>
-        <item name="keyHintLetterPadding">3dp</item>
+        <item name="keyHintLetterPadding">4dp</item>
         <item name="keyHintLabelVerticalAdjustment">10%p</item>
     </style>
 

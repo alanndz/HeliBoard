@@ -144,6 +144,7 @@ class DynamicColors(context: Context, override val themeStyle: String, override 
     private val keyTextFilter: ColorFilter
     private val accentColorFilter: ColorFilter
     private val wpPreviewBackgroundFilter: ColorFilter
+    private val wpPressedIconFilter: ColorFilter
     /** color filter for the white action key icons in material theme, switches to gray if necessary for contrast */
     private val actionKeyIconColorFilter: ColorFilter?
 
@@ -179,6 +180,7 @@ class DynamicColors(context: Context, override val themeStyle: String, override 
     init {
         accentColorFilter = colorFilter(doubleAdjustedAccent)
         wpPreviewBackgroundFilter = colorFilter(accent)
+        wpPressedIconFilter = colorFilter(if (isBrightColor(accent)) Color.DKGRAY else Color.WHITE)
 
         if (themeStyle == STYLE_HOLO && keyboardBackground == null) {
             val darkerBackground = adjustLuminosityAndKeepAlpha(background, -0.2f)
@@ -244,7 +246,8 @@ class DynamicColors(context: Context, override val themeStyle: String, override 
                 else pressedStateList(functionalKey, doubleAdjustedKeyBackground)
 
             actionKeyStateList =
-                if (!isNight) pressedStateList(gesture, accent)
+                if (themeStyle == STYLE_WINDOWS_PHONE) functionalKeyStateList
+                else if (!isNight) pressedStateList(gesture, accent)
                 else pressedStateList(doubleAdjustedAccent, accent)
 
             spaceBarStateList =
@@ -268,6 +271,7 @@ class DynamicColors(context: Context, override val themeStyle: String, override 
 
             actionKeyStateList =
                 if (themeStyle == STYLE_HOLO) pressedStateList(accent, Color.TRANSPARENT)
+                else if (themeStyle == STYLE_WINDOWS_PHONE) functionalKeyStateList
                 else if (!isNight) pressedStateList(gesture, accent)
                 else pressedStateList(doubleAdjustedAccent, accent)
 
@@ -279,7 +283,7 @@ class DynamicColors(context: Context, override val themeStyle: String, override 
         keyTextFilter = colorFilter(keyText)
 
         actionKeyIconColorFilter = when {
-            themeStyle == STYLE_HOLO -> keyTextFilter
+            themeStyle == STYLE_HOLO || themeStyle == STYLE_WINDOWS_PHONE -> keyTextFilter
             // the white icon may not have enough contrast, and can't be adjusted by the user
             isBrightColor(accent) -> colorFilter(Color.DKGRAY)
             else -> null
@@ -310,7 +314,8 @@ class DynamicColors(context: Context, override val themeStyle: String, override 
         CLIPBOARD_SUGGESTION_BACKGROUND -> keyBackground
         NAVIGATION_BAR -> navBar
         MORE_SUGGESTIONS_HINT, SUGGESTED_WORD, SUGGESTION_TYPED_WORD, SUGGESTION_VALID_WORD -> adjustedKeyText
-        ACTION_KEY_ICON, TOOL_BAR_EXPAND_KEY -> Color.WHITE
+        ACTION_KEY_ICON -> if (themeStyle == STYLE_WINDOWS_PHONE) keyText else Color.WHITE
+        TOOL_BAR_EXPAND_KEY -> Color.WHITE
     }
 
     override fun setColor(drawable: Drawable, color: ColorType) {
@@ -349,6 +354,7 @@ class DynamicColors(context: Context, override val themeStyle: String, override 
         REMOVE_SUGGESTION_ICON, EMOJI_CATEGORY, KEY_TEXT,
             KEY_ICON, ONE_HANDED_MODE_BUTTON, TOOL_BAR_KEY, TOOL_BAR_EXPAND_KEY -> keyTextFilter
         KEY_PREVIEW_BACKGROUND -> if (themeStyle == STYLE_WINDOWS_PHONE) wpPreviewBackgroundFilter else adjustedBackgroundFilter
+        KEY_PREVIEW_TEXT -> if (themeStyle == STYLE_WINDOWS_PHONE) wpPressedIconFilter else keyTextFilter
         ACTION_KEY_ICON -> actionKeyIconColorFilter
         else -> colorFilter(get(color))
     }
@@ -409,6 +415,7 @@ class DefaultColors (
     private val keyTextFilter: ColorFilter
     private val suggestionTextFilter = colorFilter(suggestionText)
     private val accentColorFilter = colorFilter(accent)
+    private val wpPressedIconFilter = colorFilter(if (isBrightColor(accent)) Color.DKGRAY else Color.WHITE)
 
     /** color filter for the white action key icons in material theme, switches to gray if necessary for contrast */
     private val actionKeyIconColorFilter: ColorFilter?
@@ -475,8 +482,10 @@ class DefaultColors (
             }
             functionalKeyStateList = if (themeStyle == STYLE_WINDOWS_PHONE) pressedStateList(accent, functionalKey)
                 else pressedStateList(brightenOrDarken(functionalKey, true), functionalKey)
-            actionKeyStateList = if (themeStyle == STYLE_HOLO) functionalKeyStateList
-                else pressedStateList(brightenOrDarken(accent, true), accent)
+            actionKeyStateList = when (themeStyle) {
+                STYLE_HOLO, STYLE_WINDOWS_PHONE -> functionalKeyStateList
+                else -> pressedStateList(brightenOrDarken(accent, true), accent)
+            }
             spaceBarStateList = when (themeStyle) {
                 STYLE_HOLO -> pressedStateList(spaceBar, spaceBar)
                 STYLE_WINDOWS_PHONE -> pressedStateList(accent, spaceBar)
@@ -488,14 +497,16 @@ class DefaultColors (
             keyStateList = if (themeStyle == STYLE_WINDOWS_PHONE) pressedStateList(accent, Color.TRANSPARENT)
                 else pressedStateList(keyBackground, Color.TRANSPARENT)
             functionalKeyStateList = keyStateList
-            actionKeyStateList = if (themeStyle == STYLE_HOLO) functionalKeyStateList
-                else pressedStateList(brightenOrDarken(accent, true), accent)
+            actionKeyStateList = when (themeStyle) {
+                STYLE_HOLO, STYLE_WINDOWS_PHONE -> functionalKeyStateList
+                else -> pressedStateList(brightenOrDarken(accent, true), accent)
+            }
             spaceBarStateList = if (themeStyle == STYLE_WINDOWS_PHONE) pressedStateList(accent, spaceBar)
                 else pressedStateList(brightenOrDarken(spaceBar, true), spaceBar)
         }
         keyTextFilter = colorFilter(keyText)
         actionKeyIconColorFilter = when {
-            themeStyle == STYLE_HOLO -> keyTextFilter
+            themeStyle == STYLE_HOLO || themeStyle == STYLE_WINDOWS_PHONE -> keyTextFilter
             // the white icon may not have enough contrast, and can't be adjusted by the user
             isBrightColor(accent) -> colorFilter(Color.DKGRAY)
             else -> null
@@ -526,7 +537,7 @@ class DefaultColors (
         NAVIGATION_BAR -> navBar
         SUGGESTION_AUTO_CORRECT, EMOJI_CATEGORY, TOOL_BAR_KEY, TOOL_BAR_EXPAND_KEY, ONE_HANDED_MODE_BUTTON -> suggestionText
         MORE_SUGGESTIONS_HINT, SUGGESTED_WORD, SUGGESTION_TYPED_WORD, SUGGESTION_VALID_WORD -> adjustedSuggestionText
-        ACTION_KEY_ICON -> Color.WHITE
+        ACTION_KEY_ICON -> if (themeStyle == STYLE_WINDOWS_PHONE) keyText else Color.WHITE
     }
 
     override fun setColor(drawable: Drawable, color: ColorType) {
@@ -589,6 +600,7 @@ class DefaultColors (
         KEY_TEXT, KEY_ICON -> keyTextFilter
         REMOVE_SUGGESTION_ICON, EMOJI_CATEGORY, ONE_HANDED_MODE_BUTTON, TOOL_BAR_KEY, TOOL_BAR_EXPAND_KEY -> suggestionTextFilter
         KEY_PREVIEW_BACKGROUND -> if (themeStyle == STYLE_WINDOWS_PHONE) accentColorFilter else adjustedBackgroundFilter
+        KEY_PREVIEW_TEXT -> if (themeStyle == STYLE_WINDOWS_PHONE) wpPressedIconFilter else keyTextFilter
         ACTION_KEY_ICON -> actionKeyIconColorFilter
         else -> colorFilter(get(color)) // create color filter (not great for performance, so the frequently used filters should be stored)
     }

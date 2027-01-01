@@ -228,12 +228,12 @@ private constructor(val themeId: Int, @JvmField val mStyleId: Int) {
                     themeStyle,
                     hasBorders,
                     "#0078D7".toColorInt(),
-                    "#000000".toColorInt(),
-                    "#2D2D2D".toColorInt(),
-                    "#1A1A1A".toColorInt(),
-                    "#2D2D2D".toColorInt(),
+                    "#1F1F1F".toColorInt(),
+                    "#3B3B3B".toColorInt(),
+                    "#2B2B2B".toColorInt(),
+                    "#3B3B3B".toColorInt(),
                     "#FFFFFF".toColorInt(),
-                    "#A0A0A0".toColorInt(),
+                    "#9E9E9E".toColorInt(),
                     keyboardBackground = backgroundImage
                 )
                 THEME_WP_LIGHT -> DefaultColors(

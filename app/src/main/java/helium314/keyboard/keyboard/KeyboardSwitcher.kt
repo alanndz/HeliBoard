@@ -142,6 +142,8 @@ class KeyboardSwitcher private constructor() {
         emojiPalettes = null
         clipboardHistory = null
         inputView.wrapperView.keyboardActionListener = latinIME.mKeyboardActionListener
+        inputView.wpCaretJoystick.keyboardActionListener = latinIME.mKeyboardActionListener
+        inputView.wpCaretJoystick.updatePositionForKeyboard(null)
         inputView.keyboardView.setHardwareAcceleratedDrawingEnabled(isHardwareAcceleratedDrawingEnabled)
         inputView.keyboardView.setKeyboardActionListener(latinIME.mKeyboardActionListener)
         inputView.root.outlineProvider = insetsUpdater
@@ -291,6 +293,7 @@ class KeyboardSwitcher private constructor() {
     }
 
     fun onHideWindow() {
+        inputView?.wpCaretJoystick?.cancelDrag()
         inputView?.keyboardView?.onHideWindow()
     }
 
@@ -308,6 +311,9 @@ class KeyboardSwitcher private constructor() {
         PointerTracker.switchTo(inputView.keyboardView)
         inputView.keyboardView.isGone = isGone
         inputView.keyboardFrame.isGone = isGone
+        if (isGone) {
+            inputView.wpCaretJoystick.updatePositionForKeyboard(null)
+        }
         inputView.wrapperView.isGone = Settings.getInstance().readShowToolbarOnly() && toggleState == KeyboardSwitchState.OTHER
         emojiPalettes?.isGone = true
         emojiPalettes?.stopEmojiPalettes()
@@ -342,6 +348,11 @@ class KeyboardSwitcher private constructor() {
 
                 inputView?.keyboardFrame?.isGone = false
                 inputView?.keyboardView?.isGone = false
+                inputView?.wpCaretJoystick?.updatePositionForKeyboard(
+                    keyboard,
+                    inputView?.keyboardView?.paddingLeft ?: 0,
+                    inputView?.keyboardView?.paddingTop ?: 0
+                )
                 if (toggleState == KeyboardSwitchState.SYMBOLS_SHIFTED)
                     // possible other states OTHER and HIDDEN have keyboardElement null, which we just ignore
                     // might need to be adjusted when functionality is extended
@@ -470,6 +481,7 @@ class KeyboardSwitcher private constructor() {
 
     fun deallocateMemory() {
         val inputView = inputView ?: return
+        inputView.wpCaretJoystick.cancelDrag()
         inputView.keyboardView.cancelAllOngoingEvents()
         inputView.keyboardView.deallocateMemory()
         emojiPalettes?.stopEmojiPalettes()
@@ -563,6 +575,7 @@ class KeyboardSwitcher private constructor() {
             inputView.wrapperView.isGone = false
             inputView.keyboardFrame.isGone = false
             inputView.keyboardView.isGone = true
+            inputView.wpCaretJoystick.updatePositionForKeyboard(null)
             inputView.suggestionStripView.isGone = true
             inputView.stripContainer.isVisible = Settings.getValues().isSecondaryStripVisible
             inputView.clipboardStripScrollView.isGone = true
@@ -583,6 +596,7 @@ class KeyboardSwitcher private constructor() {
             inputView.wrapperView.isGone = false
             inputView.keyboardFrame.isGone = false
             inputView.keyboardView.isGone = true
+            inputView.wpCaretJoystick.updatePositionForKeyboard(null)
             inputView.emojiTabStrip.isGone = true
             inputView.suggestionStripView.isGone = true
             inputView.stripContainer.isVisible = Settings.getValues().isSecondaryStripVisible
@@ -663,6 +677,11 @@ class KeyboardSwitcher private constructor() {
             val oldKeyboard = inputView.keyboardView.keyboard
             val newKeyboard = keyboardLayoutSet!!.getKeyboard(keyboardElement)
             inputView.keyboardView.setKeyboard(newKeyboard)
+            inputView.wpCaretJoystick.updatePositionForKeyboard(
+                if (inputView.keyboardView.isGone) null else newKeyboard,
+                inputView.keyboardView.paddingLeft,
+                inputView.keyboardView.paddingTop
+            )
             inputView.root.setKeyboardTopPadding(newKeyboard.mTopPadding)
             inputView.keyboardView.setKeyPreviewPopupEnabled(currentSettingsValues.mKeyPreviewPopupOn)
             inputView.keyboardView.updateShortcutKey(richImm.isShortcutImeReady)
@@ -709,6 +728,7 @@ class KeyboardSwitcher private constructor() {
         private val InputViewBinding.wrapperView get() = mainKeyboardFrame.keyboardViewWrapper
         private val InputViewBinding.keyboardFrame get() = mainKeyboardFrame.root
         private val InputViewBinding.keyboardView get() = mainKeyboardFrame.keyboardView
+        private val InputViewBinding.wpCaretJoystick get() = mainKeyboardFrame.wpCaretJoystick
         private val InputViewBinding.emojiTabStrip get() = mainKeyboardFrame.stripContainer.emojiTabStrip
         private val InputViewBinding.clipboardStripScrollView get() = mainKeyboardFrame.stripContainer.clipboardStripScrollView
         private val InputViewBinding.suggestionStripView get() = mainKeyboardFrame.stripContainer.suggestionStripView

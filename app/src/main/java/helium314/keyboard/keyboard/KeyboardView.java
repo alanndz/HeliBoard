@@ -66,7 +66,7 @@ public class KeyboardView extends View {
     private final float mSpacebarIconWidthRatio;
     private final Rect mKeyBackgroundPadding = new Rect();
     private static final float KET_TEXT_SHADOW_RADIUS_DISABLED = -1.0f;
-    private final Colors mColors;
+    protected final Colors mColors;
     private float mKeyScaleForText;
     protected float mFontSizeMultiplier;
     protected float mHintFontSizeMultiplier;
@@ -390,7 +390,12 @@ public class KeyboardView extends View {
                 : key.getIcon(keyboard.mIconsSet, params.mAnimAlpha);
         float labelX = centerX;
         float labelBaseline = centerY;
-        final String label = key.getLabel();
+        final String rawLabel = key.getLabel();
+        final String label = (rawLabel != null
+                && mColors.getThemeStyle().equals(STYLE_WINDOWS_PHONE)
+                && "?123".equals(rawLabel))
+                ? "&123"
+                : rawLabel;
         if (label != null) {
             paint.setTypeface(KeyboardTypeface.resolve(label, key.selectTypeface(params)));
             paint.setTextSize(key.selectTextSize(params) * mFontSizeMultiplier);
@@ -433,10 +438,10 @@ public class KeyboardView extends View {
             if (key.isEnabled()) {
                 if (StringUtilsKt.isEmoji(label))
                     paint.setColor(key.selectTextColor(params) | 0xFF000000); // ignore alpha for emojis (though actually color isn't applied anyway and we could just set white)
-                else if (key.hasActionKeyBackground())
-                    paint.setColor(mColors.get(ColorType.ACTION_KEY_ICON));
                 else if (isWpPressed)
                     paint.setColor(ColorUtilKt.isBrightColor(mColors.get(ColorType.ACTION_KEY_BACKGROUND)) ? Color.DKGRAY : Color.WHITE);
+                else if (key.hasActionKeyBackground())
+                    paint.setColor(mColors.get(ColorType.ACTION_KEY_ICON));
                 else if (this instanceof EmojiPageKeyboardView)
                     paint.setColor(mColors.get(ColorType.EMOJI_KEY_TEXT));
                 else if (this instanceof PopupKeysKeyboardView)
@@ -466,7 +471,8 @@ public class KeyboardView extends View {
         Drawable hintIcon = (keyboard == null || !mShowsHints || hintLabel != null) ? null
                         : key.getHintIcon(keyboard.mIconsSet, params.mAnimAlpha);
         if (hintLabel != null && mShowsHints) {
-            final boolean isWpPressed = mColors.getThemeStyle().equals(STYLE_WINDOWS_PHONE)
+            final boolean isWpStyle = mColors.getThemeStyle().equals(STYLE_WINDOWS_PHONE);
+            final boolean isWpPressed = isWpStyle
                     && key.isPressedOrLocked()
                     && !(this instanceof MoreSuggestionsView);
             paint.setTextSize(key.selectHintTextSize(params) * mHintFontSizeMultiplier);
@@ -500,6 +506,11 @@ public class KeyboardView extends View {
                 paint.getFontMetrics(mFontMetrics);
                 hintBaseline = -mFontMetrics.top;
                 paint.setTextAlign(Align.CENTER);
+            } else if (isWpStyle) {
+                // Windows Phone 8.1 places phone hint letters/digits at the top-left corner of the tile.
+                hintX = mKeyHintLetterPadding;
+                hintBaseline = -paint.ascent() + mKeyHintLetterPadding * 0.5f;
+                paint.setTextAlign(Align.LEFT);
             } else { // key.hasHintLetter()
                 // The hint letter is placed at top-right corner of the key. Used mainly on phone.
                 final float hintDigitWidth = TypefaceUtils.getReferenceDigitWidth(paint);
@@ -516,6 +527,7 @@ public class KeyboardView extends View {
             canvas.drawText(hintLabel, 0, hintLabel.length(), hintX, hintBaseline + adjustmentY, paint);
         } else if (hintIcon != null) {
             int iconSize = (int) (key.selectHintTextSize(params) * mHintFontSizeMultiplier);
+            final boolean isWpStyle = mColors.getThemeStyle().equals(STYLE_WINDOWS_PHONE);
             boolean isFunctionalKeyAndRoundedStyle = mColors.getThemeStyle().equals(STYLE_ROUNDED) && (key.hasFunctionalBackground() || key.hasActionKeyBackground());
             float hintX, hintBaseline;
             if (key.hasHintLabel()) {
@@ -527,6 +539,10 @@ public class KeyboardView extends View {
                 hintX = keyWidth - mKeyShiftedLetterHintPadding - iconSize / 2.0f;
                 paint.getFontMetrics(mFontMetrics);
                 hintBaseline = -mFontMetrics.top;
+            } else if (isWpStyle) {
+                // Windows Phone 8.1 places hint icons at the top-left corner of the tile.
+                hintX = mKeyHintLetterPadding;
+                hintBaseline = mKeyHintLetterPadding * 0.5f;
             } else { // key.hasHintLetter()
                 // The hint letter is placed at top-right corner of the key. Used mainly on phone.
                 hintBaseline = 0;
@@ -537,7 +553,7 @@ public class KeyboardView extends View {
             float adjustmentY = isFunctionalKeyAndRoundedStyle
                                       ? iconSize * 0.5f
                                       : params.mHintLabelVerticalAdjustment * iconSize;
-            final boolean isWpPressed = mColors.getThemeStyle().equals(STYLE_WINDOWS_PHONE)
+            final boolean isWpPressed = isWpStyle
                     && key.isPressedOrLocked()
                     && !(this instanceof MoreSuggestionsView);
             final int hintIconColor = isWpPressed
@@ -654,10 +670,12 @@ public class KeyboardView extends View {
     }
 
     private void setKeyIconColor(Key key, Drawable icon, Keyboard keyboard) {
-        if (key.hasActionKeyBackground()
-                || (mColors.getThemeStyle().equals(STYLE_WINDOWS_PHONE)
-                    && key.isPressedOrLocked()
-                    && !(this instanceof MoreSuggestionsView))) {
+        final boolean isWpPressed = mColors.getThemeStyle().equals(STYLE_WINDOWS_PHONE)
+                && key.isPressedOrLocked()
+                && !(this instanceof MoreSuggestionsView);
+        if (isWpPressed) {
+            mColors.setColor(icon, ColorType.KEY_PREVIEW_TEXT);
+        } else if (key.hasActionKeyBackground()) {
             mColors.setColor(icon, ColorType.ACTION_KEY_ICON);
         } else if (key.isShift() && keyboard != null) {
             if (keyboard.mId.getElement().isAlphabetShifted())

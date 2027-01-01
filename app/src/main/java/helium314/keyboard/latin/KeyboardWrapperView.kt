@@ -162,5 +162,13 @@ class KeyboardWrapperView @JvmOverloads constructor(
         stopOneHandedModeBtn.setLayout((keyboardView.measuredHeight * 0.2f).toInt())
         switchOneHandedModeBtn.setLayout((keyboardView.measuredHeight * 0.5f).toInt())
         resizeOneHandedModeBtn.setLayout((keyboardView.measuredHeight * 0.8f).toInt())
+
+        val wpCaretJoystick = findViewById<View>(R.id.wp_caret_joystick)
+        if (wpCaretJoystick != null && wpCaretJoystick.visibility == VISIBLE) {
+            val lp = wpCaretJoystick.layoutParams as MarginLayoutParams
+            val jLeft = keyboardLeft + lp.leftMargin
+            val jTop = lp.topMargin
+            wpCaretJoystick.layout(jLeft, jTop, jLeft + wpCaretJoystick.measuredWidth, jTop + wpCaretJoystick.measuredHeight)
+        }
     }
 }
