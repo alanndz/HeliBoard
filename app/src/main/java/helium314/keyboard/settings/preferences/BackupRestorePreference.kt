@@ -68,9 +68,7 @@ fun BackupRestorePreference(setting: Setting) {
             neutralButtonText = stringResource(R.string.button_restore),
             onNeutral = {
                 showDialog = false
-                val intent = IntentUtils.getResolvableTypeIntent(ctx, "application/zip")
-                    .setAction(Intent.ACTION_OPEN_DOCUMENT)
-                restoreLauncher.launch(intent)
+                restoreLauncher.launch(IntentUtils.getOpenDocumentIntent())
             },
             onConfirmed = {
                 val currentDate = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Calendar.getInstance().time)

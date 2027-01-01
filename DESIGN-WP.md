@@ -73,10 +73,30 @@ Both `wp_dark` (always available) and `wp_light` (available in day mode, `!isNig
 - `main_keyboard_frame.xml`, `KeyboardWrapperView.kt`, `KeyboardSwitcher.kt` — overlaid inside `KeyboardWrapperView` at the junction between left `Shift`, `&123`, and `,` keys without altering keyboard height or key hitboxes; supports one-handed mode offsets; visible only on alpha/symbol keyboards in `STYLE_WINDOWS_PHONE` (hidden on non-WP styles, emoji, clipboard, numpad, number, phone, and dpad panels).
 - Dispatches continuous 4-way cursor movement (`KeyCode.ARROW_LEFT/RIGHT/UP/DOWN`) through HeliBoard's existing `KeyboardActionListener.onCodeInput(...)` hook with displacement-scaled repeat speed and axis hysteresis, canceling all `Handler` callbacks cleanly on `ACTION_UP`, `ACTION_CANCEL`, `onVisibilityChanged`, `onDetachedFromWindow`, `onHideWindow`, and `deallocateMemory`.
 
-## Remaining Roadmap Ideas (Phase 3+)
+## Phase 3 — KeliBoard Privacy, Clipboard & Bugfix Ports (`feat/keliboard-ports`)
 
-1. **Bundled Indonesian (`id`) Dictionary:** Bundle an open-licensed Indonesian `.dict` wordlist for out-of-the-box autocorrect and Word Flow-style swipe typing.
-2. **Optional `keyBorders` Auto-Hint / Preset:** Offer a quick prompt or one-tap preset when selecting `WindowsPhone` style to enable key borders (recommended for the full Metro tile look) while preserving user choice.
-3. **WP Accent Color Presets:** Quick Metro accent presets (Cobalt `#0078D7`, Cyan `#1BA1E2`, Emerald `#008A00`, Crimson `#A20025`, Amber `#F0A30A`, Magenta `#D80073`) on top of `wp_dark` / `wp_light`.
-4. **Open-Licensed Humanist Sans Typography:** Optional bundled open-licensed humanist sans-serif font (e.g., Selawik / Inter / Noto Sans) without any proprietary Microsoft fonts.
-5. **Optional Fork Rebrand / `applicationId`:** Separate debug/release `applicationId` suffix if installing side-by-side with upstream HeliBoard.
+Built directly on top of `feat/wp-theme-polish` (`c6b070c9`, preserving all WP 8.1 styles, `Cursor joystick`, bundled `main_id.dict`, and CI keystore signing), adapting high-value GPL-3.0 improvements inspired by `GPLaider/KeliBoard`:
+
+### 1. Privacy Defaults & Sensitive Clipboard Protection
+- **`AndroidManifest.xml`** — disabled cloud/ADB auto-backup by default (`android:allowBackup="false"`).
+- **`ClipboardManagerCompat.java`** — added `isClipSensitive(ClipDescription)` checking `ClipDescription.EXTRA_IS_SENSITIVE` on API 33+ (`Build.VERSION_CODES.TIRAMISU`) with `"android.content.extra.IS_SENSITIVE"` fallback on API 24–32.
+- **`ClipboardHistoryManager.kt`** — excludes clips flagged as sensitive or copied while an active input connection is in a password/PIN field from persisted SQLite history (`fetchPrimaryClip()`), and masks sensitive previews on the suggestion strip.
+- **`ClipboardPrivacyUtils.kt` + `ClipboardPrivacyUtilsTest.kt`** — pure-Kotlin detector and JVM unit test suite covering standalone OTPs (4–8 digits / grouped 3+3), Luhn-valid payment card numbers (13–19 digits ignoring spaces/hyphens), JWT tokens (`eyJ...`), PEM/SSH/PGP private key headers, and Bearer/API secret token prefixes, with normal-text false-positive checks.
+
+### 2. Clipboard Pinned/Recent Split & Suggestion Strip Quick-Pin
+- **`ClipboardAdapter.kt` + `clipboard_section_header.xml`** — splits clipboard history into full-span **Pinned** and **Recent** sections inside `StaggeredGridLayoutManager` (respecting `PREF_CLIPBOARD_HISTORY_PINNED_FIRST`, using `ColorType.CLIPBOARD_PIN` `#0078D7` accent on WP 8.1 for the Pinned header and `ColorType.KEY_HINT_TEXT` for Recent).
+- **`ClipboardHistoryRecyclerView.kt` + `ClipboardHistoryView.kt` + `ClipboardDao.kt`** — updated swipe-to-delete and DAO change listeners to operate via stable entry IDs so section headers and pinned clips cannot be swiped away.
+- **`clipboard_suggestion.xml` + `clipboard_suggestion_background_wp.xml` + `ClipboardHistoryManager.kt`** — added a quick-pin button on the clipboard suggestion strip (with flat `0dp` WP chip styling and `#0078D7` pinned accent feedback when `STYLE_WINDOWS_PHONE` is active) that is automatically hidden on sensitive/masked clips.
+
+### 3. Targeted Upstream Bugfixes
+- **Numpad ↔ D-pad return (`KeyboardState.kt`)** — switching directly between Numpad and D-pad no longer pushes the sibling panel onto `prevLayouts`, so closing either returns cleanly to the base layout instead of bouncing between them.
+- **Inline emoji search space termination (`InputLogic.java`)** — pressing Space while `!mSuggestEmojis` cleanly exits active inline `:emoji` search and prevents re-entry across whitespace while preserving multi-word emoji search when `mSuggestEmojis` is enabled.
+- **File picker MIME fallback (`IntentUtils.kt`, `DictionaryDialog.kt`, `DictionaryScreen.kt`, `BackupRestorePreference.kt`, `BackgroundImagePreference.kt`, `LoadGestureLibPreference.kt`)** — uses `*/*` `ACTION_OPEN_DOCUMENT` intents so unrecognized extensions (`.dict`, `.zip`, `.so`, images) are never greyed out, while retaining content validation (and adding explicit `BitmapFactory.decodeFile != null` validation for background images).
+- **Direct Boot / locked-state crash guards (`IsLockedCompat.kt`, `DeviceProtectedUtils.java`, `ClipboardDao.kt`, `ClipboardHistoryManager.kt`, `ExpandableDictionaryUtils.kt`, `DictionaryInfoUtils.kt`, `AppUpgrade.kt`, `SystemBroadcastReceiver.java`)** — API 24+ guarded `UserManager.isUserUnlocked` checks and null/exception safety across storage migration, clipboard lazy init, dictionary cache scanning, and boot receiver handling.
+
+## Remaining Roadmap Ideas (Phase 4+)
+
+1. **Optional `keyBorders` Auto-Hint / Preset:** Offer a quick prompt or one-tap preset when selecting `WindowsPhone` style to enable key borders (recommended for the full Metro tile look) while preserving user choice.
+2. **WP Accent Color Presets:** Quick Metro accent presets (Cobalt `#0078D7`, Cyan `#1BA1E2`, Emerald `#008A00`, Crimson `#A20025`, Amber `#F0A30A`, Magenta `#D80073`) on top of `wp_dark` / `wp_light`.
+3. **Open-Licensed Humanist Sans Typography:** Optional bundled open-licensed humanist sans-serif font (e.g., Selawik / Inter / Noto Sans) without any proprietary Microsoft fonts.
+4. **Optional Fork Rebrand / `applicationId`:** Separate debug/release `applicationId` suffix if installing side-by-side with upstream HeliBoard.

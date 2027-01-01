@@ -15,6 +15,7 @@ import helium314.keyboard.latin.define.DecoderSpecificConstants
 import helium314.keyboard.latin.makedict.DictionaryHeader
 import helium314.keyboard.latin.makedict.UnsupportedFormatException
 import helium314.keyboard.latin.settings.SpacingAndPunctuations
+import helium314.keyboard.latin.utils.DeviceProtectedUtils
 import helium314.keyboard.latin.utils.Log
 import helium314.keyboard.latin.utils.SubtypeSettings
 import helium314.keyboard.latin.utils.locale
@@ -67,7 +68,10 @@ object DictionaryInfoUtils {
 
     // we cache the extracted dictionaries in filesDir, because actual cache might be cleared at
     // any time, and we can't permanently check whether the dictionary still exists
-    fun getWordListCacheDirectory(context: Context): String = context.filesDir?.toString() + File.separator + "dicts"
+    fun getWordListCacheDirectory(context: Context): String {
+        val baseDir = context.filesDir ?: DeviceProtectedUtils.getFilesDir(context)
+        return baseDir.toString() + File.separator + "dicts"
+    }
 
     /** Reverse escaping done by replaceFileNameDangerousCharacters. */
     fun getWordListIdFromFileName(fname: String): String {

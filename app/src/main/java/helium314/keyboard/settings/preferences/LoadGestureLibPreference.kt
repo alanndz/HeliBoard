@@ -2,7 +2,6 @@
 package helium314.keyboard.settings.preferences
 
 import android.annotation.SuppressLint
-import android.content.Intent
 import android.os.Build
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -80,9 +79,7 @@ fun LoadGestureLibPreference(setting: Setting) {
             onDismissRequest = { showDialog = false },
             onConfirmed = {
                 showDialog = false
-                val intent = IntentUtils.getResolvableTypeIntent(ctx, "application/octet-stream")
-                    .setAction(Intent.ACTION_OPEN_DOCUMENT)
-                launcher.launch(intent)
+                launcher.launch(IntentUtils.getOpenDocumentIntent())
             },
             confirmButtonText = stringResource(R.string.load_gesture_library_button_load),
             title = { Text(stringResource(R.string.load_gesture_library)) },

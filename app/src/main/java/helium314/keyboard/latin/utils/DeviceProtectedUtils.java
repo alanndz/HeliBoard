@@ -10,6 +10,8 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.os.Build;
 
+import helium314.keyboard.compat.IsLockedCompatKt;
+
 import java.io.File;
 
 public final class DeviceProtectedUtils {
@@ -28,9 +30,13 @@ public final class DeviceProtectedUtils {
         prefs = getDefaultSharedPreferences(deviceProtectedContext);
         if (prefs.getAll() == null)
             return prefs; // happens for compose previews
-        if (prefs.getAll().isEmpty()) {
+        if (prefs.getAll().isEmpty() && !IsLockedCompatKt.isUserLocked(context)) {
             Log.i(TAG, "Device encrypted storage is empty, copying values from credential encrypted storage");
-            deviceProtectedContext.moveSharedPreferencesFrom(context, android.preference.PreferenceManager.getDefaultSharedPreferencesName(context));
+            try {
+                deviceProtectedContext.moveSharedPreferencesFrom(context, android.preference.PreferenceManager.getDefaultSharedPreferencesName(context));
+            } catch (final IllegalStateException e) {
+                Log.w(TAG, "Could not migrate SharedPreferences while storage is locked", e);
+            }
         }
         return prefs;
     }

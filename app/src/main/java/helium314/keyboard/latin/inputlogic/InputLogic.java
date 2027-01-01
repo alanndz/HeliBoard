@@ -1190,7 +1190,10 @@ public final class InputLogic {
             }
 
             startDoubleSpacePeriodCountdown(inputTransaction);
-            if (wasComposingWord || mSuggestedWords.isEmpty()) {
+            if (isInlineEmojiSearchAction() && !settingsValues.mSuggestEmojis) {
+                setInlineEmojiSearchAction(false);
+                inputTransaction.setRequiresUpdateSuggestions();
+            } else if (wasComposingWord || mSuggestedWords.isEmpty()) {
                 inputTransaction.setRequiresUpdateSuggestions();
             }
 
@@ -2733,7 +2736,8 @@ public final class InputLogic {
             return null;
         }
 
-        if (markerIndex > 0 && ! isValidInlineEmojiSearchPreviousChar(text.codePointAt(markerIndex - 1), Settings.getValues())) {
+        final SettingsValues settingsValues = Settings.getValues();
+        if (markerIndex > 0 && ! isValidInlineEmojiSearchPreviousChar(text.codePointAt(markerIndex - 1), settingsValues)) {
             return null;
         }
 
@@ -2743,6 +2747,14 @@ public final class InputLogic {
 
         if (text.indexOf('\n', markerIndex + 2) >= 0) {
             return null;
+        }
+
+        if (settingsValues != null && !settingsValues.mSuggestEmojis) {
+            for (int i = markerIndex + 2; i < text.length(); i++) {
+                if (Character.isWhitespace(text.charAt(i))) {
+                    return null;
+                }
+            }
         }
 
         return text.substring(markerIndex + 1);

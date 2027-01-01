@@ -2,7 +2,6 @@
 package helium314.keyboard.settings.screens
 
 import android.content.Context
-import android.content.Intent
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -112,9 +111,7 @@ fun DictionaryScreen(
         ConfirmationDialog(
             onDismissRequest = { showAddDictDialog = false },
             onConfirmed = {
-                val intent = IntentUtils.getResolvableTypeIntent(ctx, "*/*")
-                    .setAction(Intent.ACTION_OPEN_DOCUMENT)
-                dictPicker.launch(intent)
+                dictPicker.launch(IntentUtils.getOpenDocumentIntent())
             },
             title = { Text(stringResource(R.string.add_new_dictionary_title)) },
             content = {
