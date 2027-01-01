@@ -18,8 +18,10 @@ import helium314.keyboard.keyboard.internal.keyboard_parser.floris.KeyCode
 import helium314.keyboard.latin.AudioAndHapticFeedbackManager
 import helium314.keyboard.latin.common.ColorType
 import helium314.keyboard.latin.common.Constants
+import helium314.keyboard.latin.settings.Defaults
 import helium314.keyboard.latin.settings.Settings
 import helium314.keyboard.latin.utils.isBrightColor
+import helium314.keyboard.latin.utils.prefs
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.max
@@ -82,9 +84,12 @@ class WpCaretJoystickView @JvmOverloads constructor(
      * keys on alpha/symbol layouts when [KeyboardTheme.STYLE_WINDOWS_PHONE] is active, and hides
      * it cleanly on all other styles or panels.
      */
+    private fun isJoystickEnabled(): Boolean =
+        Settings.getValues().mColors.themeStyle == KeyboardTheme.STYLE_WINDOWS_PHONE &&
+            context.prefs().getBoolean(Settings.PREF_WP_CARET_JOYSTICK, Defaults.PREF_WP_CARET_JOYSTICK)
+
     fun updatePositionForKeyboard(keyboard: Keyboard?, offsetLeft: Int = 0, offsetTop: Int = 0) {
-        val isWpStyle = Settings.getValues().mColors.themeStyle == KeyboardTheme.STYLE_WINDOWS_PHONE
-        if (!isWpStyle || keyboard == null || !keyboard.mId.element.isAlphaOrSymbol) {
+        if (!isJoystickEnabled() || keyboard == null || !keyboard.mId.element.isAlphaOrSymbol) {
             stopDragging()
             visibility = GONE
             return
@@ -170,7 +175,7 @@ class WpCaretJoystickView @JvmOverloads constructor(
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean {
-        if (visibility != VISIBLE || Settings.getValues().mColors.themeStyle != KeyboardTheme.STYLE_WINDOWS_PHONE) {
+        if (visibility != VISIBLE || !isJoystickEnabled()) {
             stopDragging()
             return false
         }
