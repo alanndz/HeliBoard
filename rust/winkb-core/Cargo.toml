@@ -1,0 +1,20 @@
+[package]
+name = "winkb_core"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-only"
+description = "Minimal pure-Rust core library for HeliBoard / WinKB"
+
+[lib]
+name = "winkb_core"
+crate-type = ["cdylib", "rlib"]
+
+[target.'cfg(target_os = "android")'.dependencies]
+jni = { version = "0.21", default-features = false }
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

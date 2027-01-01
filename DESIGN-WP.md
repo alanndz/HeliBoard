@@ -94,7 +94,16 @@ Built directly on top of `feat/wp-theme-polish` (`c6b070c9`, preserving all WP 8
 - **File picker MIME fallback (`IntentUtils.kt`, `DictionaryDialog.kt`, `DictionaryScreen.kt`, `BackupRestorePreference.kt`, `BackgroundImagePreference.kt`, `LoadGestureLibPreference.kt`)** — uses `*/*` `ACTION_OPEN_DOCUMENT` intents so unrecognized extensions (`.dict`, `.zip`, `.so`, images) are never greyed out, while retaining content validation (and adding explicit `BitmapFactory.decodeFile != null` validation for background images).
 - **Direct Boot / locked-state crash guards (`IsLockedCompat.kt`, `DeviceProtectedUtils.java`, `ClipboardDao.kt`, `ClipboardHistoryManager.kt`, `ExpandableDictionaryUtils.kt`, `DictionaryInfoUtils.kt`, `AppUpgrade.kt`, `SystemBroadcastReceiver.java`)** — API 24+ guarded `UserManager.isUserUnlocked` checks and null/exception safety across storage migration, clipboard lazy init, dictionary cache scanning, and boot receiver handling.
 
-## Remaining Roadmap Ideas (Phase 4+)
+## Phase 4 — Rust Core PoC (`winkb_core`) & CI Unit Tests (`feat/rust-core`)
+
+Built directly on top of `feat/keliboard-ports` (`7f86baae`), proving out an incremental Rust-native core path without inflating APK size or breaking JVM unit tests or persistent CI signing:
+
+- **`rust/winkb-core/` (`winkb_core`)** — zero-regex, dependency-free (on host) pure-Rust implementation of the sensitive clipboard detector (`is_otp_code`, `is_payment_card_number` + `is_valid_luhn`, `is_jwt_token`, `is_private_key`, `is_bearer_or_secret_token`, `is_sensitive_text`) with a size-optimized release profile (`opt-level = "z"`, `lto = true`, `codegen-units = 1`, `panic = "abort"`, `strip = true`) and an Android-only `jni = "0.21"` export that safely handles null/UTF-8 errors without panicking across JNI.
+- **Safe JNI Bridge & ProGuard (`ClipboardPrivacyNative.kt`, `ClipboardPrivacyUtils.kt`, `app/proguard-rules.pro`)** — lazily loads `libwinkb_core.so`, catches `UnsatisfiedLinkError` / `SecurityException` so JVM unit tests and non-native environments fall back seamlessly to the pure-Kotlin implementation, and retains `ClipboardPrivacyNative` under R8 minification.
+- **GitHub Actions CI (`.github/workflows/build-test-auto.yml`, `.github/workflows/build-debug-apk.yml`)** — replaced the missing AGP 9.1.1 `testRunTestsUnitTest` task with `cargo test --manifest-path rust/winkb-core/Cargo.toml` + `./gradlew testDebugUnitTest` (with `CI=true` guards beside the upstream `runTests` skips), and wired `cargo-ndk` (NDK `28.0.13004108`, API 21, all 4 ABIs into `app/src/main/jniLibs`) into `build-debug-apk.yml` while keeping persistent CI keystore signing, `CI_VERSION_CODE`, and keystore cleanup intact.
+- **Next Rust Core Candidates:** hot-path native modules such as `ProximityInfo` key-distance scoring, dictionary lookup/prefix helpers, and text normalization / grapheme utilities.
+
+## Remaining Roadmap Ideas (Phase 5+)
 
 1. **Optional `keyBorders` Auto-Hint / Preset:** Offer a quick prompt or one-tap preset when selecting `WindowsPhone` style to enable key borders (recommended for the full Metro tile look) while preserving user choice.
 2. **WP Accent Color Presets:** Quick Metro accent presets (Cobalt `#0078D7`, Cyan `#1BA1E2`, Emerald `#008A00`, Crimson `#A20025`, Amber `#F0A30A`, Magenta `#D80073`) on top of `wp_dark` / `wp_light`.
