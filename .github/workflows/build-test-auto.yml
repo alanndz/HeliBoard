@@ -11,6 +11,8 @@ on:
   pull_request:
     paths:
       - 'app/src/main/java**'
+      - 'app/src/test/**'
+      - 'rust/**'
   workflow_dispatch:
 
 jobs:
@@ -20,6 +22,17 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Rust dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust/winkb-core -> target
+
+      - name: Run Rust unit tests
+        run: cargo test --manifest-path rust/winkb-core/Cargo.toml
 
       - name: Set up JDK
         uses: actions/setup-java@v4
@@ -32,8 +45,11 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      - name: Build with Gradle
-        run: ./gradlew testRunTestsUnitTest
+      # AGP 9.1.1 only enables host unit test tasks for the tested buildType (debug) by default,
+      # so testRunTestsUnitTest is no longer registered. testDebugUnitTest runs against unminified
+      # bytecode and falls back to the ephemeral debug keystore when CI keystore secrets are unset.
+      - name: Run Android unit tests
+        run: ./gradlew testDebugUnitTest
 
       - name: Archive reports for failed job
         uses: actions/upload-artifact@v4
