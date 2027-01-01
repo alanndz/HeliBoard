@@ -46,8 +46,9 @@ jobs:
         run: chmod +x gradlew
 
       # AGP 9.1.1 only enables host unit test tasks for the tested buildType (debug) by default,
-      # so testRunTestsUnitTest is no longer registered. testDebugUnitTest runs against unminified
-      # bytecode and falls back to the ephemeral debug keystore when CI keystore secrets are unset.
+      # so custom buildTypes (such as runTests) no longer have unit test tasks registered.
+      # testDebugUnitTest runs against unminified bytecode and falls back to the ephemeral debug
+      # keystore when CI keystore secrets are unset.
       - name: Run Android unit tests
         run: ./gradlew testDebugUnitTest
 
