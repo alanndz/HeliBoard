@@ -713,6 +713,8 @@ New dictionary:
     <string name="icon_style">Icon style</string>
     <!-- Style name for Rounded style -->
     <string name="style_name_Rounded" tools:keep="@string/style_name_Rounded">Rounded</string>
+    <!-- Style name for Windows Phone style -->
+    <string name="style_name_WindowsPhone" tools:keep="@string/style_name_WindowsPhone">Windows Phone</string>
     <!-- Option for choosing colors -->
     <string name="theme_colors">Colors</string>
     <!-- Option for choosing colors for night mode -->
@@ -737,6 +739,10 @@ New dictionary:
     <string name="theme_name_darker" tools:keep="@string/theme_name_darker">Darker</string>
     <!-- Theme name for black theme (based on old amoled black) -->
     <string name="theme_name_black" tools:keep="@string/theme_name_black">Black</string>
+    <!-- Theme name for Windows Phone Dark theme -->
+    <string name="theme_name_wp_dark" tools:keep="@string/theme_name_wp_dark">Windows Phone Dark</string>
+    <!-- Theme name for Windows Phone Light theme -->
+    <string name="theme_name_wp_light" tools:keep="@string/theme_name_wp_light">Windows Phone Light</string>
     <!-- Theme name for dynamic colors light theme -->
     <string name="theme_name_dynamic" tools:keep="@string/theme_name_dynamic">Dynamic colors</string>
     <!-- Theme name for blue-gray theme -->
