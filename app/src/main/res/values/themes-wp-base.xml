@@ -42,9 +42,16 @@
         <item name="keyTextInactivatedColor">@color/key_text_inactive_color_lxx_light</item>
         <item name="keyShiftedLetterHintInactivatedColor">@color/key_text_inactive_color_lxx_light</item>
         <item name="keyShiftedLetterHintActivatedColor">@color/key_text_color_lxx_light</item>
-        <!-- Flat Metro aesthetics: zero text shadow, crisp corner-aligned hints -->
+        <!-- Flat Metro aesthetics: zero text shadow, smaller WP 8.1 glyphs, crisp corner-aligned hints -->
+        <item name="keyLetterSize">@fraction/config_key_letter_ratio_wp</item>
+        <item name="keyLargeLetterRatio">@fraction/config_key_large_letter_ratio_wp</item>
+        <item name="keyLabelSize">@fraction/config_key_label_ratio_wp</item>
+        <item name="keyHintLetterRatio">@fraction/config_key_hint_letter_ratio_wp</item>
+        <item name="keyHintLabelRatio">@fraction/config_key_hint_label_ratio_wp</item>
+        <item name="keyShiftedLetterHintRatio">@fraction/config_key_shifted_letter_hint_ratio_wp</item>
+        <item name="keyPreviewTextRatio">@fraction/config_key_preview_text_ratio_wp</item>
         <item name="keyTextShadowRadius">-1.0</item>
-        <item name="keyHintLetterPadding">2dp</item>
+        <item name="keyHintLetterPadding">3dp</item>
         <item name="keyHintLabelVerticalAdjustment">10%p</item>
     </style>
 
@@ -54,7 +61,7 @@
         >
         <item name="popupKeysKeyboardForActionLayout">@layout/popup_keys_keyboard_for_action_lxx</item>
         <item name="keyPreviewBackground">@drawable/keyboard_key_feedback_wp_base</item>
-        <item name="keyPreviewOffset">@dimen/config_key_preview_offset_lxx</item>
+        <item name="keyPreviewOffset">@dimen/config_key_preview_offset_wp</item>
         <!-- A negative value to disable text shadow layer. -->
         <item name="languageOnSpacebarTextShadowRadius">-1.0</item>
     </style>
