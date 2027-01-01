@@ -11,6 +11,7 @@ import android.view.View;
 import android.view.ViewGroup;
 
 import helium314.keyboard.keyboard.Key;
+import helium314.keyboard.keyboard.KeyboardTheme;
 import helium314.keyboard.latin.common.ColorType;
 import helium314.keyboard.latin.common.Colors;
 import helium314.keyboard.latin.common.CoordinateUtils;
@@ -111,9 +112,12 @@ public final class KeyPreviewChoreographer {
         colors.setBackground(keyPreviewView, ColorType.KEY_PREVIEW_BACKGROUND);
 
         // The key preview is placed vertically above the top edge of the parent key with an
-        // arbitrary offset.
-        int previewY = key.getY() - previewHeight + key.getHeight() - mParams.mPreviewOffset
-                + CoordinateUtils.y(originCoords);
+        // arbitrary offset. For Windows Phone style, always clear the pressed tile completely
+        // so the full accent-highlighted key remains visible underneath.
+        int previewY = colors.getThemeStyle().equals(KeyboardTheme.STYLE_WINDOWS_PHONE)
+                ? key.getY() - previewHeight - mParams.mPreviewOffset + CoordinateUtils.y(originCoords)
+                : key.getY() - previewHeight + key.getHeight() - mParams.mPreviewOffset
+                        + CoordinateUtils.y(originCoords);
 
         ViewLayoutUtils.placeViewAt(keyPreviewView, previewX, previewY, previewWidth, previewHeight);
         keyPreviewView.setPivotX(previewWidth / 2.0f);
