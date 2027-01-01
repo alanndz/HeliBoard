@@ -40,11 +40,15 @@ class WpCaretJoystickView @JvmOverloads constructor(
 
     private val density = resources.displayMetrics.density
     private val puckRadiusPx = PUCK_DIAMETER_DP * 0.5f * density
+    private val haloGapPx = HALO_GAP_DP * density
     private val dotRadiusPx = CENTER_DOT_DIAMETER_DP * 0.5f * density
     private val maxKnobOffsetPx = MAX_KNOB_OFFSET_DP * density
     private val deadzonePx = DEADZONE_DP * density
     private val maxSpeedDistancePx = MAX_SPEED_DISTANCE_DP * density
 
+    private val haloPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+    }
     private val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.FILL
     }
@@ -142,7 +146,14 @@ class WpCaretJoystickView @JvmOverloads constructor(
         if (radius <= 0f) return
 
         val accentColor = colors.get(ColorType.ACTION_KEY_BACKGROUND)
-        val isLightTheme = isBrightColor(colors.get(ColorType.MAIN_BACKGROUND))
+        val mainBackgroundColor = colors.get(ColorType.MAIN_BACKGROUND)
+        val isLightTheme = isBrightColor(mainBackgroundColor)
+
+        // Carve a crisp circular gap around the puck so surrounding key corners look notched,
+        // not awkwardly overlapped.
+        haloPaint.color = mainBackgroundColor
+        val haloRadius = min(radius + haloGapPx, min(cx, cy))
+        canvas.drawCircle(cx, cy, haloRadius, haloPaint)
 
         bgPaint.color = if (isLightTheme) COLOR_PUCK_LIGHT else COLOR_PUCK_DARK
         ringPaint.color = if (isDragging) {
@@ -267,9 +278,10 @@ class WpCaretJoystickView @JvmOverloads constructor(
 
     companion object {
         private const val TOUCH_SIZE_DP = 30f
-        private const val PUCK_DIAMETER_DP = 24f
-        private const val CENTER_DOT_DIAMETER_DP = 6.4f
-        private const val MAX_KNOB_OFFSET_DP = 5.5f
+        private const val PUCK_DIAMETER_DP = 20f
+        private const val HALO_GAP_DP = 3.5f
+        private const val CENTER_DOT_DIAMETER_DP = 5.6f
+        private const val MAX_KNOB_OFFSET_DP = 4.6f
         private const val DEADZONE_DP = 8f
         private const val MAX_SPEED_DISTANCE_DP = 44f
         private const val AXIS_HYSTERESIS = 1.2f
