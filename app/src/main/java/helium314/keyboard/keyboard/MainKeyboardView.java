@@ -55,6 +55,7 @@ import helium314.keyboard.latin.settings.DebugSettings;
 import helium314.keyboard.latin.settings.Defaults;
 import helium314.keyboard.latin.settings.Settings;
 import helium314.keyboard.latin.suggestions.SuggestedWords;
+import helium314.keyboard.latin.utils.ColorUtilKt;
 import helium314.keyboard.latin.utils.KtxKt;
 import helium314.keyboard.latin.utils.LanguageOnSpacebarUtils;
 import helium314.keyboard.latin.utils.Log;
@@ -710,8 +711,14 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
         super.onDrawKeyTopVisuals(key, canvas, paint, params);
         final int code = key.getCode();
         if (code == Constants.CODE_SPACE) {
-            // If input language are explicitly selected.
-            if (mLanguageOnSpacebarFormatType != LanguageOnSpacebarUtils.FORMAT_TYPE_NONE) {
+            final Keyboard keyboard = getKeyboard();
+            final boolean showWpLanguageLabel = mColors.getThemeStyle().equals(KeyboardTheme.STYLE_WINDOWS_PHONE)
+                    && keyboard != null
+                    && keyboard.mId.getElement().isAlphaOrSymbol()
+                    && key.getLabel() == null
+                    && key.getIcon(keyboard.mIconsSet, params.mAnimAlpha) == null;
+            // If input language are explicitly selected, or WP style shows language on spacebar.
+            if (mLanguageOnSpacebarFormatType != LanguageOnSpacebarUtils.FORMAT_TYPE_NONE || showWpLanguageLabel) {
                 drawLanguageOnSpacebar(key, canvas, paint);
             }
             // Whether space key needs to show the "..." popup hint for special purposes
@@ -833,8 +840,16 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
         } else {
             paint.clearShadowLayer();
         }
-        paint.setColor(mLanguageOnSpacebarTextColor);
-        paint.setAlpha(mLanguageOnSpacebarAnimAlpha);
+        final boolean isWpPressed = mColors.getThemeStyle().equals(KeyboardTheme.STYLE_WINDOWS_PHONE)
+                && key.isPressedOrLocked();
+        if (isWpPressed) {
+            paint.setColor(ColorUtilKt.isBrightColor(mColors.get(ColorType.ACTION_KEY_BACKGROUND))
+                    ? Color.DKGRAY : Color.WHITE);
+            paint.setAlpha(Constants.Color.ALPHA_OPAQUE);
+        } else {
+            paint.setColor(mLanguageOnSpacebarTextColor);
+            paint.setAlpha(mLanguageOnSpacebarAnimAlpha);
+        }
         if (!fitsTextIntoWidth(width, spaceText, paint)) {
             final float textWidth = TypefaceUtils.getStringWidth(spaceText, paint);
             paint.setTextScaleX((width - mLanguageOnSpacebarHorizontalMargin * 2) / textWidth);

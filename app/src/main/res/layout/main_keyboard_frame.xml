@@ -74,6 +74,14 @@
             android:tint="#a00000"
             android:layout_gravity="top"
             />
+
+        <helium314.keyboard.keyboard.WpCaretJoystickView
+            android:id="@+id/wp_caret_joystick"
+            android:layout_width="30dp"
+            android:layout_height="30dp"
+            android:layout_gravity="top|start"
+            android:visibility="gone"
+            android:contentDescription="@string/spoken_description_mode_dpad" />
     </helium314.keyboard.latin.KeyboardWrapperView>
     <LinearLayout
         android:id="@+id/float_handle_container"

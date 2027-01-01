@@ -25,7 +25,7 @@ class KeyboardIconsSet private constructor() {
         val defaultIds = when (iconStyle) {
             KeyboardTheme.STYLE_HOLO -> keyboardIconsHolo
             KeyboardTheme.STYLE_ROUNDED -> keyboardIconsRounded
-            KeyboardTheme.STYLE_WINDOWS_PHONE -> keyboardIconsMaterial
+            KeyboardTheme.STYLE_WINDOWS_PHONE -> keyboardIconsWindowsPhone
             else -> keyboardIconsMaterial
         }
         val overrideIds = customIconIds(context, prefs)
@@ -290,15 +290,29 @@ class KeyboardIconsSet private constructor() {
             }
         } }
 
+        private val keyboardIconsWindowsPhone by lazy { HashMap(keyboardIconsMaterial).apply {
+            put(NAME_SHIFT_KEY, R.drawable.ic_shift_wp)
+            put(NAME_SHIFT_KEY_SHIFTED, R.drawable.ic_shift_shifted_wp)
+            put(NAME_SHIFT_KEY_LOCKED, R.drawable.ic_shift_locked_wp)
+            put(NAME_DELETE_KEY, R.drawable.ic_delete_wp)
+            put(NAME_ENTER_KEY, R.drawable.ic_return_wp)
+            put(NAME_GO_KEY, R.drawable.ic_go_wp)
+            put(NAME_SEARCH_KEY, R.drawable.ic_search_wp)
+            put(NAME_SEND_KEY, R.drawable.ic_send_wp)
+            put(NAME_DONE_KEY, R.drawable.ic_done_wp)
+            put(NAME_NEXT_KEY, R.drawable.ic_next_wp)
+            put(NAME_PREVIOUS_KEY, R.drawable.ic_previous_wp)
+        } }
+
         fun getAllIcons(context: Context): Map<String, List<Int>> {
             // currently active style first
             val iconStyle = context.prefs().getString(Settings.PREF_ICON_STYLE, Defaults.PREF_ICON_STYLE(context.prefs()))
             val iconsMap = keyboardIconsMaterial.entries.associateTo(HashMap()) { (name, id) ->
                 name to when (iconStyle) {
-                    KeyboardTheme.STYLE_HOLO -> listOfNotNull(keyboardIconsHolo[name], keyboardIconsRounded[name], id)
-                    KeyboardTheme.STYLE_ROUNDED -> listOfNotNull(keyboardIconsRounded[name], id, keyboardIconsHolo[name])
-                    KeyboardTheme.STYLE_WINDOWS_PHONE -> listOfNotNull(id, keyboardIconsRounded[name], keyboardIconsHolo[name])
-                    else -> listOfNotNull(id, keyboardIconsRounded[name], keyboardIconsHolo[name])
+                    KeyboardTheme.STYLE_HOLO -> listOfNotNull(keyboardIconsHolo[name], keyboardIconsRounded[name], id, keyboardIconsWindowsPhone[name]).distinct()
+                    KeyboardTheme.STYLE_ROUNDED -> listOfNotNull(keyboardIconsRounded[name], id, keyboardIconsHolo[name], keyboardIconsWindowsPhone[name]).distinct()
+                    KeyboardTheme.STYLE_WINDOWS_PHONE -> listOfNotNull(keyboardIconsWindowsPhone[name], id, keyboardIconsRounded[name], keyboardIconsHolo[name]).distinct()
+                    else -> listOfNotNull(id, keyboardIconsRounded[name], keyboardIconsHolo[name], keyboardIconsWindowsPhone[name]).distinct()
                 }
             }
 
