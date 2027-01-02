@@ -631,15 +631,15 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
         final int h = key.getHeight();
         final boolean bordered = mColors.getHasKeyBorders();
         final float insetH = bordered ? Math.min(BB10_SEAM_INSET_DP * mBb10Density, w * 0.25f) : 0f;
-        final float insetV = bordered ? Math.min(BB10_SEAM_INSET_DP * mBb10Density, h * 0.25f) : 0f;
+        final float insetBottom = bordered ? Math.min(BB10_SEAM_INSET_DP * mBb10Density, h * 0.25f) : 0f;
         final float innerW = w - 2f * insetH;
-        final float innerH = h - 2f * insetV;
+        final float innerH = h - insetBottom;
         // Flat crisp white horizontal bracket glyph (⎵) in authentic BB10 style
         final float bracketW = Math.min(innerW * 0.42f, 64f * mBb10Density);
         final float bracketH = Math.max(4.0f * mBb10Density, innerH * 0.13f);
         final float left = (w - bracketW) * 0.5f;
         final float right = left + bracketW;
-        final float bottom = insetV + innerH * 0.72f;
+        final float bottom = innerH * 0.72f;
         final float top = bottom - bracketH;
         mBb10OverlayPaint.setStyle(Paint.Style.STROKE);
         mBb10OverlayPaint.setStrokeWidth(Math.max(2.0f, 2.0f * mBb10Density));
@@ -662,7 +662,7 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
                     key.isPressedOrLocked() ? Color.WHITE : BB10_DIM_ICON_COLOR, PorterDuff.Mode.SRC_IN);
             drawIcon(canvas, mBb10HideKeyboardIcon,
                     Math.round(w - insetH - size - pad),
-                    Math.round(insetV + pad), size, size);
+                    pad, size, size);
         }
     }
 
@@ -674,11 +674,11 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
         if (mBb10MicIcon != null) {
             final int w = key.getDrawWidth();
             final int h = key.getHeight();
-            final float insetV = mColors.getHasKeyBorders() ? Math.min(BB10_SEAM_INSET_DP * mBb10Density, h * 0.25f) : 0f;
-            final float innerH = h - 2f * insetV;
+            final float insetBottom = mColors.getHasKeyBorders() ? Math.min(BB10_SEAM_INSET_DP * mBb10Density, h * 0.25f) : 0f;
+            final float innerH = h - insetBottom;
             final int size = Math.round(Math.min(12.5f * mBb10Density, innerH * 0.30f));
             final int iconX = (w - size) / 2;
-            final int iconY = Math.round(insetV + innerH * 0.12f);
+            final int iconY = Math.round(innerH * 0.12f);
             mBb10MicIcon.setColorFilter(
                     key.isPressedOrLocked() ? Color.WHITE : BB10_DIM_ICON_COLOR, PorterDuff.Mode.SRC_IN);
             drawIcon(canvas, mBb10MicIcon, iconX, iconY, size, size);
