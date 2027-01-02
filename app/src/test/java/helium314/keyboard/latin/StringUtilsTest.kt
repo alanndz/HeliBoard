@@ -15,7 +15,6 @@ import helium314.keyboard.latin.common.singleEmojiRegex
 import helium314.keyboard.latin.common.splitOnWhitespace
 import helium314.keyboard.latin.common.stripTrailingSeparatorsAndConnectors
 import helium314.keyboard.latin.settings.SpacingAndPunctuations
-import org.junit.BeforeClass
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
@@ -30,17 +29,6 @@ import kotlin.test.assertTrue
     ShadowInputMethodManager2::class,
 ])
 class StringUtilsTest {
-    companion object {
-        @JvmStatic
-        @BeforeClass
-        fun installUncaughtHandler() {
-            Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
-                System.err.println("=== UNCAUGHT on ${thread.name} ===")
-                throwable.printStackTrace(System.err)
-            }
-        }
-    }
-
     @Test fun `not inside double quotes without quotes`() {
         assertTrue(!StringUtils.isInsideDoubleQuoteOrAfterDigit("hello yes"))
     }

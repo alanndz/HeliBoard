@@ -118,8 +118,7 @@ android {
                 it.forkEvery = 1L
                 it.testLogging {
                     events("started", "passed", "failed", "skipped")
-                    showStandardStreams = true
-                    exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+                    exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.SHORT
                 }
             }
         }

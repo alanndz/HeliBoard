@@ -19,7 +19,7 @@ jobs:
   build:
 
     runs-on: ubuntu-latest
-    timeout-minutes: 7
+    timeout-minutes: 8
 
     steps:
       - uses: actions/checkout@v4
@@ -50,19 +50,19 @@ jobs:
       # so custom buildTypes (such as runTests) no longer have unit test tasks registered.
       # testDebugUnitTest runs against unminified bytecode and falls back to the ephemeral debug
       # keystore when CI keystore secrets are unset.
-      - name: Run StringUtilsTest with live thread dump on hang
+      - name: Run Android unit tests
         shell: bash
         run: |
-          ./gradlew testDebugUnitTest --tests "helium314.keyboard.latin.StringUtilsTest" --console=plain &
+          ./gradlew testDebugUnitTest --console=plain &
           GPID=$!
-          for i in $(seq 1 54); do
+          for i in $(seq 1 72); do
             if ! kill -0 "$GPID" 2>/dev/null; then
               wait "$GPID"
               exit $?
             fi
             sleep 5
           done
-          echo "=== STILL RUNNING AFTER 270s — DUMPING ALL JAVA THREADS ==="
+          echo "=== STILL RUNNING AFTER 360s — DUMPING ALL JAVA THREADS ==="
           jps -l || true
           for pid in $(jps -l | awk '/GradleWorkerMain/ {print $1}'); do
             echo "=== jstack $pid ==="
