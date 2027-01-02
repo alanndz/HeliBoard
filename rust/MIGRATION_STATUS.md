@@ -1,127 +1,133 @@
-# BiancaBoard Native Core Rust Migration Status (Phases 1–5)
+# BiancaBoard Native Core Rust Migration Status (Phases 1–8 — 100% Pure Rust, 0% C++)
 
-- **Branch:** `feat/rust-core-migration` (branched from `9e9f6e84`; `main` at `a77e4b21` and `feat/bb10-theme` at `6032fa13` untouched)
-- **Crate:** `rust/biancaboard-core` (`crate-type = ["cdylib", "staticlib", "rlib"]`)
-- **C ABI Header:** `app/src/main/jni/src/biancaboard_rust_ffi.h` (156 `extern "C"` functions)
-- **Native Build Integration:** `app/src/main/jni/Android.mk` links `libbiancaboard_core.a` (`PREBUILT_STATIC_LIBRARY`) directly into `libjni_latinime.so` with `-ffunction-sections -fdata-sections -Wl,--gc-sections -Wl,--exclude-libs,libbiancaboard_core.a -Wl,--strip-all`
-- **Rust Codebase:** 12 source modules, 11,628 lines of safe Rust, **0** `.unwrap()` or `.expect()` calls outside `#[cfg(test)]`, `panic = "abort"` enabled in release profile
-- **Toolchain Verified:** `rustc 1.101.0` / `cargo 1.101.0`, `cargo-ndk` + Android NDK 28 across all 4 ABIs (`arm64-v8a`, `armeabi-v7a`, `x86_64`, `x86`)
+- **Branch:** `feat/rust-core-pure` (branched from `feat/rust-core` `72a7f2b9`; `main` at `a77e4b21` and `feat/bb10-theme` at `c4133432` untouched)
+- **Workspace:** `rust/Cargo.toml` (`members = ["biancaboard-core", "jni-latinime"]`, release profile: `opt-level = "z"`, `lto = true`, `codegen-units = 1`, `panic = "abort"`, `strip = true`)
+- **Shipped Native Libraries (4 ABIs: `arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`):**
+  - `libbiancaboard_core.so` (`rust/biancaboard-core`, `cdylib` + `rlib`): exports `Java_helium314_keyboard_latin_utils_ClipboardPrivacyNative_nativeIsSensitiveText` (kept isolated from `libjni_latinime.so` so optional side-loaded third-party swipe libraries cannot override or break clipboard privacy)
+  - `libjni_latinime.so` (`rust/jni-latinime`, `cdylib` + `rlib`): exports `JNI_OnLoad` (`JNI_VERSION_1_6`) registering all **31** native methods across `ProximityInfo` (2), `DicTraverseSession` (3), `BinaryDictionaryUtils` (3), and `BinaryDictionary` (23)
+- **C++ Footprint:** **0%** — `app/src/main/jni/`, `ndkBuild`, `Android.mk`, and `rust/host_ffi_tests/` completely removed (0 `.c`/`.cc`/`.cpp`/`.h` files in `app/src/main`)
+- **Rust Codebase:** 18 source modules across 2 crates, **21,355** lines of Rust, **0** `.unwrap()` or `.expect()` calls outside `#[cfg(test)]`
+- **Toolchain Verified:** `rustc 1.101.0` / `cargo 1.101.0`, `cargo-ndk` v4.1.2 + Android NDK 28 (`28.0.13004108`, API 21+)
 
 ---
 
 ## Executive Summary by Phase
 
-| Phase | Scope | Commit | Rust Module(s) | C ABI Exports | Status |
-| --- | --- | --- | --- | ---: | --- |
-| **Phase 1** | Clipboard privacy detector (`cdylib` JNI + `cargo-ndk` CI) | `9e9f6e84` | `lib.rs` | 1 JNI (`Java_…_nativeIsSensitiveText`) | Live in Runtime |
-| **Phase 2** | `staticlib` FFI foundation, `Android.mk` + CI wiring, leaf utilities | `463e5605` | `defines.rs`, `char_utils.rs`, `edit_distance.rs`, `probability_utils.rs`, `forgetting_curve.rs` | 25 | Live in Runtime |
-| **Phase 3** | Geometry, 1D/2D normal distributions, sweet-spot correction, full proximity layout engine, `.so` linker size optimization | `64496db2` | `geometry.rs`, `proximity.rs` | 53 | Live in Runtime |
-| **Phase 4** | Bounds-checked dictionary binary utilities, header parser, Patricia trie v2/v4 readers, real `main_id.dict` (v202) reader | `7f382e9c` | `dict_utils.rs`, `dict_reader.rs` | 30 | Live in Runtime |
-| **Phase 5** | Digraph & error-type rules, typing scoring/traversal/weighting, `DicNode` comparison & bigram improbability, output filtering/confidence, bounded `SuggestionResults`, and complete pure-Rust V2 typing suggest/autocorrection/prediction engine | `0145a0b2` | `suggest_policy.rs`, `suggest_engine.rs` | 48 | Live in Runtime (V2/V202) |
-| **Phase 5 Live Wiring** | Live runtime dispatch in `Dictionary::getSuggestions`, `Dictionary::getPredictions`, and `Dictionary::getMaxProbabilityOfExactMatches` for V2/V202 read-only dictionaries + runtime dispatch & fallback verification tests | `108d9237` | `suggest_engine.rs`, `dictionary.cpp`, `patricia_trie_policy.h`, `suggestion_results.h` | (+2 counter symbols) | Live in Runtime & Verified |
-
-Total exported C ABI functions in `app/src/main/jni/src/biancaboard_rust_ffi.h`: **156** (exact 1:1 match with Rust `pub extern "C" fn` exports, plus 1 Android JNI symbol in `libbiancaboard_core.so`).
+| Phase | Scope | Commit | Rust Module(s) | Status |
+| --- | --- | --- | --- | --- |
+| **Phase 1** | Clipboard privacy detector (`cdylib` JNI + `cargo-ndk` CI) | `9e9f6e84` | `biancaboard-core/src/lib.rs` | Complete & Live |
+| **Phase 2** | `staticlib` FFI foundation, leaf utilities (`CharUtils`, `EditDistance`, `ProbabilityUtils`, `ForgettingCurveUtils`) | `463e5605` | `defines.rs`, `char_utils.rs`, `edit_distance.rs`, `probability_utils.rs`, `forgetting_curve.rs` | Complete & Live |
+| **Phase 3** | Geometry, 1D/2D normal distributions, sweet-spot correction, proximity layout engine | `64496db2` | `geometry.rs`, `proximity.rs` | Complete & Live |
+| **Phase 4** | Bounds-checked dictionary binary utilities, header parser, Patricia trie v2/v4 readers, real `main_id.dict` (v202) reader | `7f382e9c` | `dict_utils.rs`, `dict_reader.rs` | Complete & Live |
+| **Phase 5** | Digraph & error-type rules, typing scoring/traversal/weighting, `DicNode`, `SuggestionResults`, live V2/V202 typing suggest & prediction engine | `0145a0b2`, `108d9237` | `suggest_policy.rs`, `suggest_engine.rs` | Complete & Live |
+| **Phase 6** | Mutable Ver4 (v403) dictionary core (`Ver4DictBuffers`, `LanguageModelDictContent`, `GlobalCounters`, `ShortcutDictContent`, `DynamicPtReader`, in-place node split/move/delete/add, 6-step GC & forgetting-curve expiration, OS `MmappedBuffer`/`FileUtils`/`TimeKeeper`) | `1bf45b2f` | `os_utils.rs`, `dict_utils.rs`, `dict_reader.rs`, `ver4_dict.rs` | Complete & Live |
+| **Phase 7** | Unified `RustDictionary` (`V2` / `V403` / `V402`), generic `SuggestDict` wiring Ver4 into live typing suggest/predict/exact-match/personalization, legacy v402 reader + lossless v402→v403 migration (`migrateNative`) | `59466b58` | `v402_dict.rs`, `dictionary.rs`, `suggest_engine.rs` | Complete & Live |
+| **Phase 8** | Cargo workspace (`rust/Cargo.toml`), pure-Rust `jni-latinime` (`JNI_OnLoad` + all 31 JNI methods), deletion of `app/src/main/jni` + `ndkBuild` + `host_ffi_tests`, updated Gradle/ProGuard/CI | `45fbca97` | `jni-latinime/src/{lib.rs,jni_helpers.rs}`, `rust/Cargo.toml` | Complete & Live (0% C++) |
 
 ---
 
-## Live Runtime Paths vs. C++ Fallbacks
+## Live Runtime Architecture (100% Pure Rust)
 
-| Runtime Operation | Active Live Path (V2/V202 Read-Only Dictionaries, e.g. `main_id.dict`) | Fallback Path (Gesture / Swipe & Mutable Ver4 User-History Dictionaries) |
+| Runtime Operation | Active Pure-Rust Path | Notes & Compatibility |
 | --- | --- | --- |
-| **Tap Typing Suggestions & Autocorrection** (`Dictionary::getSuggestions`, `!isGesture()`) | **Live Rust Engine** — `Dictionary::getSuggestions` obtains `getReadOnlyV2DictBuffer()` from `PatriciaTriePolicy` and dispatches directly to `bb_v2_suggest_typing(...)` in `suggest_engine.rs`, swapping the resulting `BbSuggestionResults` zero-copy into `SuggestionResults::replaceRustResults()`. | **C++ Fallback** — Mutable `Ver4DictStructurePolicy` returns an empty `getReadOnlyV2DictBuffer()` and runs C++ `mTypingSuggest` (which itself delegates scoring, weighting, traversal predicates, `DicNode::compare`, output filtering, and `SuggestionResults` to Rust `suggest_policy.rs`). |
-| **Gesture / Swipe Input** (`Dictionary::getSuggestions`, `isGesture()`) | **C++ Gesture Fallback** — Explicitly bypasses `bb_v2_suggest_typing` and routes to `mGestureSuggest` (`GestureSuggestPolicyFactory`), preserving compatibility with optional external swipe libraries. | **C++ Gesture Fallback** (`mGestureSuggest`, backed by Rust `BbProximityInfoState` geometric scoring). |
-| **Next-Word Predictions** (`Dictionary::getPredictions`) | **Live Rust Engine** — Dispatches directly to `bb_v2_predict_next_words(...)` in `suggest_engine.rs` (handling case fallback and BOS markers identically to `NgramContext::getWordId`). | **C++ Fallback** — `Ver4DictStructurePolicy` falls back to `iterateNgramEntries` + `NgramListenerForPrediction` (writing into Rust-backed `SuggestionResults`). |
-| **Exact-Match Max Probability** (`Dictionary::getMaxProbabilityOfExactMatches`) | **Live Rust Engine** — Dispatches directly to `bb_v2_max_probability_of_exact_matches(...)` in `suggest_engine.rs`. | **C++ Fallback** — `Ver4DictStructurePolicy` falls back to `DictionaryUtils::getMaxProbabilityOfExactMatches`. |
-| **V2 Binary Dictionary Lookup & Reverse Lookup** (`PatriciaTriePolicy`) | **Live Rust Reader** — `getWordId`, `getCodePointsAndReturnCodePointCount`, `Ver2ParticiaTrieNodeReader`, `PatriciaTrieReadingUtils`, `BigramListReadWriteUtils`, and `HeaderReadWriteUtils` delegate to `dict_reader.rs` / `dict_utils.rs`. | **Hybrid** — Mutable Ver4 user-history dictionaries keep C++ in-place write/GC orchestration (`Ver4DictStructurePolicy`, `DynamicPtUpdatingHelper`) while delegating binary encoding, Bloom filter, sparse table, trie-map hashing, `ProbabilityEntry`, and `ForgettingCurveUtils` to Rust. |
-| **Keyboard Layout & Touch Proximity** (`ProximityInfo`, `ProximityInfoState`) | **Live Rust Engine** — All layout geometry, sweet-spot correction, additional proximity chars, key lookup, and typing/geometric touch-state scoring execute in Rust (`geometry.rs`, `proximity.rs`). | Same Rust engine (`BbProximityInfo` / `BbProximityInfoState`) used for both typing and gesture. |
-| **Leaf Utilities & Clipboard Privacy** | **Live Rust** — `CharUtils`, `EditDistance`, `AutocorrectionThresholdUtils`, `ProbabilityUtils`, `ForgettingCurveUtils` (`libjni_latinime.so`), and `ClipboardPrivacyNative` (`libbiancaboard_core.so`). | None (100% Rust). |
+| **Tap Typing Suggestions & Autocorrection** (`BinaryDictionary.getSuggestionsNative`, `!isGesture`) | `jni_latinime::jni_get_suggestions` → `RustDictionary::get_suggestions` → `suggest_engine::suggest_typing` | Live for **all** dictionary backends: V2/V202 read-only (`main_id.dict`), mutable Ver4 v403 (user history / personalization), and legacy v402. Handles hardware-keyboard / missing coordinates cleanly via `NOT_A_COORDINATE` fallback. |
+| **Gesture / Swipe Input** (`BinaryDictionary.getSuggestionsNative`, `isGesture == true`) | Clean empty `SuggestionResults` (preserves weight) | Matches upstream open-source HeliBoard/AOSP behavior (`GestureSuggestPolicyFactory` returned `nullptr`; open-source `libjni_latinime.so` contains no proprietary gesture engine). Preserves `JniUtils` compatibility with optional user-provided external gesture `.so` libraries. |
+| **Next-Word Predictions** (`BinaryDictionary.getSuggestionsNative`, `inputSize == 0`) | `RustDictionary::get_predictions` → `suggest_engine::predict_next_words` | Live across V2/V202 bigrams, Ver4 v403 n-grams (up to quadgrams with BOS context), and legacy v402 bigrams. |
+| **Mutable User-History & Personalization** (`addUnigramEntryNative`, `addNgramEntryNative`, `updateEntriesForWordWithNgramContextNative`, `updateEntriesForInputEventsNative`, `flushNative`, `flushWithGCNative`, `needsToRunGCNative`) | `Ver4DictPolicy` (`ver4_dict.rs`) + `os_utils.rs` | Full on-disk atomic temp-file flush, 6-step GC compaction with terminal-ID remapping and stale n-gram purging, dynamic language model probability decay, and safe `WordInputEventForPersonalization` JNI field access (gracefully handles absent `mIsValid` field by clearing `NoSuchFieldError` and defaulting to `true`). |
+| **Legacy v402 Read & Migration** (`openNative`, `migrateNative`) | `V402DictPolicy` (`v402_dict.rs`) → `RustDictionary::migrate` | Reads legacy v402 `.header`/`.trie`/`.tat`/`.freq`/`.bigram_*`/`.shortcut_*` files and migrates unigrams, shortcuts, and n-grams losslessly into v403 with GC compaction. |
+| **Keyboard Layout & Touch Proximity** (`ProximityInfo`, `DicTraverseSession`) | `BbProximityInfo` / `BbProximityInfoState` (`geometry.rs`, `proximity.rs`) + `RustDicTraverseSession` (`dictionary.rs`) | Owned via opaque `jlong` handles with null-safe dereference and drop on `release*Native`. |
+| **Clipboard Privacy Detection** (`ClipboardPrivacyNative.nativeIsSensitiveText`) | `biancaboard_core::is_sensitive_text` in `libbiancaboard_core.so` | Kept in a separate `.so` (`libbiancaboard_core.so`) with legacy C-ABI `bb_*` `#[no_mangle]` symbols gated behind `feature = "c_ffi"` so LTO strips dictionary/suggest code out of `libbiancaboard_core.so`. |
 
 ---
 
-## Detailed Rust Module Inventory (`rust/biancaboard-core/src/`)
+## Pure-Rust JNI Registration Surface (`libjni_latinime.so` + `libbiancaboard_core.so`)
 
-| Rust Module | Lines | Migrated C++ Origin(s) | C++ Delegation Surface |
-| --- | ---: | --- | --- |
-| `lib.rs` | 487 | `ClipboardPrivacyUtils.kt` (Phase 1) | Direct Kotlin JNI (`ClipboardPrivacyNative.kt`) |
-| `defines.rs` | 42 | `defines.h` | Shared numeric constants |
-| `char_utils.rs` | 692 | `utils/char_utils.{h,cpp}` (exact 972-entry `SORTED_CHAR_MAP` & 1280-entry `BASE_CHARS` tables) | `char_utils.h`, `char_utils.cpp` -> `bb_char_*` (11 symbols) |
-| `edit_distance.rs` | 256 | `suggest/policyimpl/utils/{edit_distance.h, damerau_levenshtein_edit_distance_policy.h}`, `utils/autocorrection_threshold_utils.cpp` | `damerau_levenshtein_edit_distance_policy.h`, `autocorrection_threshold_utils.cpp` -> `bb_edit_distance_*`, `bb_autocorrection_*` (3 symbols) |
-| `probability_utils.rs` | 81 | `dictionary/utils/probability_utils.{h,cpp}` | `probability_utils.h` -> `bb_probability_*` (3 symbols) |
-| `forgetting_curve.rs` | 467 | `dictionary/utils/forgetting_curve_utils.{h,cpp}` (full 2048-entry table + historical info decay) | `forgetting_curve_utils.h`, `forgetting_curve_utils.cpp` -> `bb_forgetting_curve_*` (8 symbols) |
-| `geometry.rs` | 395 | `suggest/core/layout/{geometry_utils.h, normal_distribution.h, normal_distribution_2d.h, touch_position_correction_utils.h, additional_proximity_chars.{h,cpp}}` | All 5 headers + `additional_proximity_chars.cpp` -> `bb_geom_*`, `bb_normal_dist_*`, `bb_touch_*`, `bb_additional_proximity_chars_*` (10 symbols) |
-| `proximity.rs` | 2,627 | `suggest/core/layout/{proximity_info_params.*, proximity_info.*, proximity_info_state.*, proximity_info_state_utils.*, proximity_info_utils.h}` | Opaque `BbProximityInfo` & `BbProximityInfoState` handles owned by C++ RAII wrappers -> `bb_proximity_info_*`, `bb_proximity_state_*` (43 symbols) |
-| `dict_utils.rs` | 1,931 | `dictionary/utils/{byte_array_utils.*, bloom_filter.h, format_utils.*, buffer_with_extendable_buffer.*, sparse_table.*, trie_map.*}`, `dictionary/structure/v4/content/{probability_entry.h, terminal_position_lookup_table.*}` | `byte_array_utils.h`, `bloom_filter.h`, `format_utils.cpp`, `sparse_table.cpp`, `trie_map.cpp`, `probability_entry.h` -> `bb_byte_*`, `bb_bloom_*`, `bb_format_*`, `bb_sparse_table_*`, `bb_trie_map_*`, `bb_prob_entry_*` (18 symbols) |
-| `dict_reader.rs` | 1,297 | `dictionary/header/{header_read_write_utils.*, header_policy.*}`, `dictionary/structure/pt_common/{patricia_trie_reading_utils.*, dynamic_pt_reading_utils.*, bigram/bigram_list_read_write_utils.*, shortcut/shortcut_list_reading_utils.*}`, `dictionary/structure/v2/{ver2_patricia_trie_node_reader.*, ver2_pt_node_array_reader.*, patricia_trie_policy.*}` | `header_read_write_utils.cpp`, `patricia_trie_reading_utils.cpp`, `dynamic_pt_reading_utils.cpp`, `bigram_list_read_write_utils.cpp`, `ver2_patricia_trie_node_reader.cpp`, `patricia_trie_policy.cpp` -> `bb_header_*`, `bb_pt_*`, `bb_dyn_pt_*`, `bb_bigram_*`, `bb_v2_*` (12 symbols) |
-| `suggest_policy.rs` | 1,456 | `suggest/core/dictionary/{digraph_utils.*, error_type_utils.*}`, `suggest/policyimpl/typing/{scoring_params.*, typing_scoring.*, typing_traversal.*, typing_weighting.*}`, `suggest/core/policy/weighting.*`, `suggest/core/dicnode/{dic_node.h, dic_node_utils.*}`, `suggest/core/result/{suggested_word.h, suggestion_results.*, suggestions_output_utils.*}` | `digraph_utils.cpp`, `error_type_utils.h`, `typing_scoring.h`, `typing_traversal.h`, `typing_weighting.{h,cpp}`, `weighting.cpp`, `dic_node.h`, `dic_node_utils.cpp`, `suggestions_output_utils.cpp`, `suggestion_results.{h,cpp}` -> `bb_digraph_*`, `bb_error_*`, `bb_typing_*`, `bb_weighting_*`, `bb_dic_node_*`, `bb_output_*`, `bb_suggestion_results_*` (43 symbols) |
-| `suggest_engine.rs` | 1,897 | `suggest/core/suggest.cpp`, `suggest/core/dicnode/{dic_node_priority_queue.h, dic_nodes_cache.*}`, `suggest/core/dictionary/{dictionary.cpp, dictionary_utils.cpp}` | Live V2/V202 typing suggest, autocorrection, prefix completion, multi-word space correction, next-word prediction, and exact-match max-probability engine called directly from `Dictionary` -> `bb_v2_suggest_typing`, `bb_v2_predict_next_words`, `bb_v2_max_probability_of_exact_matches`, `bb_v2_reset_runtime_dispatch_counts`, `bb_v2_get_runtime_dispatch_counts` (5 symbols) |
+Total JNI entry points verified against Java declarations: **33** (`JNI_OnLoad` + 31 registered native methods in `libjni_latinime.so` + 1 static JNI symbol in `libbiancaboard_core.so`).
+
+| Library | Java Class | Count | Registered Methods / Exported Symbols |
+| --- | --- | ---: | --- |
+| `libjni_latinime.so` | *(Loader entry)* | 1 | `JNI_OnLoad` (`JNI_VERSION_1_6`) |
+| `libjni_latinime.so` | `com/android/inputmethod/keyboard/ProximityInfo` | 2 | `setProximityInfoNative`, `releaseProximityInfoNative` |
+| `libjni_latinime.so` | `com/android/inputmethod/latin/DicTraverseSession` | 3 | `setDicTraverseSessionNative`, `initDicTraverseSessionNative`, `releaseDicTraverseSessionNative` |
+| `libjni_latinime.so` | `com/android/inputmethod/latin/utils/BinaryDictionaryUtils` | 3 | `createEmptyDictFileNative`, `calcNormalizedScoreNative`, `setCurrentTimeForTestNative` |
+| `libjni_latinime.so` | `com/android/inputmethod/latin/BinaryDictionary` | 23 | `openNative`, `createOnMemoryNative`, `closeNative`, `getFormatVersionNative`, `getHeaderInfoNative`, `flushNative`, `needsToRunGCNative`, `flushWithGCNative`, `getSuggestionsNative`, `getProbabilityNative`, `getMaxProbabilityOfExactMatchesNative`, `getNgramProbabilityNative`, `getWordPropertyNative`, `getNextWordNative`, `addUnigramEntryNative`, `removeUnigramEntryNative`, `addNgramEntryNative`, `removeNgramEntryNative`, `updateEntriesForWordWithNgramContextNative`, `updateEntriesForInputEventsNative`, `getPropertyNative`, `isCorruptedNative`, `migrateNative` |
+| `libbiancaboard_core.so` | `helium314/keyboard/latin/utils/ClipboardPrivacyNative` | 1 | `Java_helium314_keyboard_latin_utils_ClipboardPrivacyNative_nativeIsSensitiveText` |
 
 ---
 
-### Retained Thin C++ Shims & Rationale
+## Detailed Rust Module Inventory (18 Modules, 21,355 Lines)
 
-1. **JNI Boundary Glue (`app/src/main/jni/jni_common.cpp`, `com_android_inputmethod_latin_{BinaryDictionary,BinaryDictionaryUtils,DicTraverseSession}.cpp`, `com_android_inputmethod_keyboard_ProximityInfo.cpp`, `utils/jni_data_utils.h`, `utils/log_utils.h`):**
-   - Preserves `JNI_OnLoad` registration and exact Java/Kotlin native method signatures (`BinaryDictionary`, `BinaryDictionaryUtils`, `DicTraverseSession`, `ProximityInfo`) without modifying Kotlin/Java callers or ProGuard keep rules.
-2. **OS Memory Mapping & File/Time Wrappers (`dictionary/utils/{mmapped_buffer.*, file_utils.*}`, `utils/time_keeper.cpp`):**
-   - Thin POSIX `mmap`/`munmap`/`open`/`fstat` and wall-clock wrappers interfacing with Android `AssetFileDescriptor` file descriptors passed from Java.
-3. **Mutable Dynamic Dictionary Writing & Legacy Ver4 User-History Formats (`dictionary/structure/v4/**`, `dictionary/structure/pt_common/dynamic_pt_updating_helper.*`, `dictionary/utils/dict_file_writing_utils.*`, `dictionary/header/header_policy.cpp`):**
-   - Strictly retained as fallback for in-place mutable v402/v403 personal/user-history dictionaries (`addUnigramEntry`, `addNgramEntry`, `flushWithGC`), while their underlying binary encoding, Bloom filters, sparse tables, trie-map hashing, probability entries, and forgetting-curve decay delegate into Rust.
-4. **Gesture / Swipe & Ver4 Fallback Orchestration (`suggest/core/suggest.cpp`, `suggest/core/session/dic_traverse_session.*`, `suggest/policyimpl/gesture/gesture_suggest_policy_factory.*`):**
-   - Strictly retained as fallback for gesture/swipe (`IS_GESTURE = 1`, supporting optional external gesture libraries) and non-V2 (Ver4) dictionaries; read-only V2/V202 typing dictionaries bypass C++ `Suggest` and execute live in Rust `suggest_engine.rs`.
+### Crate 1: `rust/biancaboard-core/src/` (16 modules, 19,071 lines)
+
+| Module | Lines | Responsibility |
+| --- | ---: | --- |
+| `lib.rs` | 491 | Crate root, clipboard privacy detector, `ClipboardPrivacyNative` Android JNI export |
+| `defines.rs` | 42 | Shared dictionary & suggestion engine constants (`MAX_WORD_LENGTH`, `MAX_RESULTS`, `NOT_A_*`, `CODE_POINT_BEGINNING_OF_SENTENCE`) |
+| `os_utils.rs` | 401 | `TimeKeeper` (wall clock + test mode), `FileUtils` (directory creation/cleanup, atomic temp-file flush, path helpers), `MmappedBuffer` (`mmap` + `File::read_exact` fallback) |
+| `char_utils.rs` | 692 | Exact 972-entry `SORTED_CHAR_MAP`, 1280-entry `BASE_CHARS`, case folding, accent stripping, Unicode bounds |
+| `edit_distance.rs` | 256 | Damerau-Levenshtein edit distance & autocorrection normalized score calculation |
+| `probability_utils.rs` | 81 | Raw probability encoding and bigram probability computation |
+| `forgetting_curve.rs` | 467 | Full 2048-entry forgetting-curve probability tables, historical info level/count updates, decay checks |
+| `geometry.rs` | 395 | 1D/2D normal distributions, sweet-spot correction, additional proximity character tables |
+| `proximity.rs` | 2,627 | `BbProximityInfo` and `BbProximityInfoState` layout geometry, key grid lookup, typing & geometric touch scoring |
+| `dict_utils.rs` | 2,015 | Bounds-checked byte I/O, Bloom filter, format detection, `ExtendableBuffer`, `SparseTable`, `BbTrieMap`, `ProbabilityEntry`, `TerminalPositionLookupTable` |
+| `dict_reader.rs` | 1,535 | `DictHeader` parsing & mutable Ver4 header serialization, Patricia trie reading utilities, V2/V202 reader (`V2DictReader`) |
+| `ver4_dict.rs` | 4,413 | Full mutable Ver4 (v403) dictionary engine (`Ver4DictBuffers`, `LanguageModelDictContent`, `GlobalCounters`, `ShortcutDictContent`, `DynamicPtReader`, in-place node split/move/delete/add, 6-step GC pipeline, forgetting-curve & DLM expiration) |
+| `v402_dict.rs` | 963 | Legacy v402 read-only dictionary reader (`.header`, `.trie`, `.tat`, `.freq`, `.bigram_*`, `.shortcut_*`) for backward-compatible reading & v402→v403 migration |
+| `suggest_policy.rs` | 1,456 | Digraph & error-type rules, typing scoring/traversal/weighting, `DicNode` ranking, output flags/confidence, bounded `BbSuggestionResults` |
+| `suggest_engine.rs` | 2,231 | Generic `SuggestDict` typing suggestion, autocorrection, prefix completion, multi-word space correction, next-word prediction, and exact-match max-probability engine |
+| `dictionary.rs` | 1,006 | Unified `RustDictionary` (`V2` / `V403` / `V402`), `RustDicTraverseSession`, `NativeSuggestOptions`, `WordInputEvent` batch personalization, and lossless `migrate` (v402/v403 → v403) |
+
+### Crate 2: `rust/jni-latinime/src/` (2 modules, 2,284 lines)
+
+| Module | Lines | Responsibility |
+| --- | ---: | --- |
+| `jni_helpers.rs` | 985 | Panic-free, null/bounds/exception-checked `RawJni` wrapper over `jni::sys` (`*MethodA` + `jvalue`, UTF-16 `GetStringChars`/`NewString`, explicit `DeleteLocalRef` cleanup in loops, `output_code_points` sanitization, `construct_attribute_map`, `construct_ngram_context`, `output_word_property` with `ArrayList` & `Integer.valueOf` boxing) |
+| `lib.rs` | 1,299 | `JNI_OnLoad` + all 31 native JNI method implementations (`ProximityInfo`, `DicTraverseSession`, `BinaryDictionaryUtils`, `BinaryDictionary`) and unit tests |
 
 ---
 
-## Verification & Test Summary
+## Verification & Parity Summary
 
-### 1. Rust Unit Tests (`cargo test --manifest-path rust/biancaboard-core/Cargo.toml`)
-- **37 / 37 passed** (0 failed, 0 ignored)
-- Covers:
-  - Phase 1 clipboard privacy detection (6 tests: OTP, Luhn cards, JWT, PEM/SSH/PGP keys, Bearer/API secrets, safe text)
-  - Phase 2 `char_utils`, `edit_distance`, `probability_utils`, `forgetting_curve` (13 tests)
-  - Phase 3 `geometry`, `proximity` info & state (5 tests)
-  - Phase 4 `dict_utils`, `dict_reader`, truncated/corrupted binary fuzz resilience, and real `app/src/main/assets/dicts/main_id.dict` (1,730,052 bytes, format v202) header, exact lookup, reverse lookup, and bigram verification (9 tests)
-  - Phase 5 `suggest_policy`, `BbSuggestionResults`, real `main_id.dict` end-to-end typing suggestions, omission/transposition/insertion autocorrection, prefix completion, multi-word space omission (`terimakasih` -> `terima kasih`), next-word prediction (`terima` -> `kasih`), case-insensitive exact-match probability, null touch-coordinate resilience, and FFI runtime dispatch counters (4 tests)
-
-### 2. Host C++ ↔ Rust FFI Parity & Live Runtime Dispatch Suites (`python3 rust/host_ffi_tests/run_tests.py`)
-All 4 compiled native C++ host test binaries linking against `rust/biancaboard-core/target/release/libbiancaboard_core.a` pass with zero failures:
-- `rust/host_ffi_tests/phase2_parity_test.cpp`: `CharUtils`, `EditDistance`, `AutocorrectionThresholdUtils`, `ProbabilityUtils`, `ForgettingCurveUtils` (full 2048-entry table parity)
-- `rust/host_ffi_tests/phase3_parity_test.cpp`: `GeometryUtils`, `NormalDistribution2D`, `TouchPositionCorrectionUtils`, `AdditionalProximityChars`, `ProximityInfo`, `ProximityInfoState`
-- `rust/host_ffi_tests/phase4_parity_test.cpp`: `ByteArrayUtils`, `BloomFilter`, `FormatUtils`, `SparseTable`, `TrieMap`, `ProbabilityEntry`, `TerminalPositionLookupTable`, and real `main_id.dict` via C++ `MmappedBuffer` + `PatriciaTriePolicy` vs Rust `V2DictReader`
-- `rust/host_ffi_tests/phase5_parity_test.cpp`:
-  - Unit parity for `DigraphUtils`, `ErrorTypeUtils`, `TypingScoring`, `TypingTraversal`, and `SuggestionResults`
-  - **Live Runtime Dispatch Verification:** Uses atomic Rust counters (`bb_v2_reset_runtime_dispatch_counts` / `bb_v2_get_runtime_dispatch_counts`) to prove that a real `Dictionary` backed by `PatriciaTriePolicy` (`app/src/main/assets/dicts/main_id.dict`) dispatches live to `bb_v2_suggest_typing` (7/7 calls, including hardware-keyboard null coordinates), `bb_v2_predict_next_words` (1/1), and `bb_v2_max_probability_of_exact_matches` (1/1)
-  - **Fallback & Parity Verification:** Proves that a non-V2 `NonV2FallbackProxyPolicy` (modeling Ver4 mutable dicts) and `IS_GESTURE = 1` bypass the V2 Rust dispatch with **0** counter increments, while live V2 Rust `Dictionary` and C++ fallback `Dictionary` produce exact top-1 word, score, prediction, and exact-match probability parity on `main_id.dict`
-
-### 3. Panic-Free FFI & Static Safety Audit
-- Automated audit across all 12 files in `rust/biancaboard-core/src/*.rs`: **0** `.unwrap()` and **0** `.expect()` occurrences outside `#[cfg(test)]`.
-- Every `extern "C"` entry point validates raw pointers for null, clamps/checks lengths before forming slices, and returns safe sentinel defaults on invalid inputs.
-- Offline XML (`app/src/main/res`, `app/src/debug/res`, `app/src/debugNoMinify/res`, `AndroidManifest.xml`) and YAML (`.github/workflows/*.yml`) validation: **OK**.
+1. **Workspace Unit Tests (`cargo test --manifest-path rust/Cargo.toml --workspace`):** **45 / 45 passed** (`42` in `biancaboard_core` + `3` in `jni_latinime`, 0 failed, 0 ignored):
+   - Covers clipboard privacy, leaf utilities, geometry/proximity, binary dictionary structures, real `main_id.dict` (v202) typing/autocorrect/predictions, mutable Ver4 lifecycle + flush + GC + forgetting-curve decay, unified `RustDictionary` Ver4 live suggestions/predictions/personalization/gesture no-op, and `jni_latinime` 31-method registration table, code-point sanitization, and null-handle safety.
+2. **Pre-Removal Host C++ ↔ Rust Parity Verification (Phases 2–7, archived in git history at `1bf45b2f` & `59466b58`):**
+   - Before removing `app/src/main/jni/` in Phase 8, all 6 native C++ ↔ Rust parity test binaries (`phase2_parity_test` through `phase7_parity_test`) passed both locally and on GitHub Actions, proving:
+     - Bidirectional binary format compatibility between C++ and Rust Ver4 (v403) dictionaries (Rust write → C++ read/mutate/GC → Rust read/mutate/GC → C++ read) and decaying-dictionary probability equality (`1bf45b2f`).
+     - Live Ver4 typing suggestion, autocorrection, next-word prediction, and exact-match probability parity, plus C++-created legacy v402 → Rust open/suggest/predict → Rust `migrate` (v402→v403) → C++ & Rust v403 reopening parity (`59466b58`).
+3. **Static & Build Safety Audits:**
+   - **Zero C++:** `app/src/main/jni` does not exist; `find app/src/main` reports 0 `.c`/`.cc`/`.cpp`/`.h` files; `app/build.gradle.kts` has no `ndkBuild` or `Android.mk` references.
+   - **Panic-Free Production Rust:** 0 `.unwrap()` and 0 `.expect()` calls outside `#[cfg(test)]` across all 18 `.rs` files.
+   - **XML & Android Unit Tests:** All XML files under `app/src/main/AndroidManifest.xml` and `app/src/main/res/**` parse cleanly; `./gradlew testDebugUnitTest --console=plain` passes on CI.
+   - **4-ABI ELF Dynamic Symbol Audit (on downloaded Phase 8 APK, run `53319929397`):** Verified via `readelf --dyn-syms -W` across all 4 ABIs (`arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`) that `JNI_OnLoad` is exported in `libjni_latinime.so`, `Java_helium314_keyboard_latin_utils_ClipboardPrivacyNative_nativeIsSensitiveText` is exported in `libbiancaboard_core.so`, and zero legacy `bb_*` C-ABI symbols leak into either `.so`.
 
 ---
 
 ## 4-ABI Native Library & APK Size Report
 
-Measured from the final live-wired GitHub Actions 4-ABI debug build (`BiancaBoard-debug`, run `53303623076`, commit `108d9237`):
+Measured from the pure-Rust 0% C++ Phase 8 GitHub Actions 4-ABI Debug APK (`BiancaBoard-debug`, run `53319929397`, commit `45fbca97`):
 
-- **Zipped GitHub Actions Debug APK Artifact (`BiancaBoard-debug`):** **25,753,774 bytes (24.56 MB)** — **strictly under 25.0 MB budget**
-- **Unzipped Debug APK (`BiancaBoard_4.3-beta2-debug.apk`):** 28,064,887 bytes (26.76 MB)
+- **Zipped GitHub Actions Debug APK Artifact (`BiancaBoard-debug`):** **24,304,486 bytes (23.18 MB)** — **1.82 MB under the 25.0 MB budget** and **1.38 MB (-5.6%) smaller** than Phase 5's hybrid C++/Rust build (24.56 MB)!
+- **Unzipped Debug APK (`BiancaBoard_4.3-beta2-debug.apk`):** **26,591,806 bytes (25.36 MB)** (down from 26.76 MB in Phase 5)
 
-| ABI | `libbiancaboard_core.so` (Raw / Compressed) | `libjni_latinime.so` (Raw / Compressed) |
-| --- | ---: | ---: |
-| `arm64-v8a` | 457.2 KB / 239.0 KB | 1,548.4 KB / 604.9 KB |
-| `armeabi-v7a` | 310.4 KB / 199.0 KB | 980.7 KB / 476.2 KB |
-| `x86` | 499.2 KB / 272.1 KB | 1,586.4 KB / 663.5 KB |
-| `x86_64` | 493.9 KB / 251.5 KB | 1,573.1 KB / 622.7 KB |
-
-*Linker & ELF note:* Adding `-ffunction-sections -fdata-sections` and `-Wl,--gc-sections -Wl,--exclude-libs,libbiancaboard_core.a -Wl,--strip-all` in `app/src/main/jni/Android.mk` reduced the zipped 4-ABI debug APK from 26.87 MB (Phase 2 initial link) down to **24.56 MB** with the full live V2 Rust suggestion/prediction engine linked into `libjni_latinime.so` (a ~15–21 KB compressed delta per ABI over `0145a0b2` confirming `bb_v2_suggest_typing`, `bb_v2_predict_next_words`, and `bb_v2_max_probability_of_exact_matches` are live in the shipped `.so` call graph).
+| ABI | `libbiancaboard_core.so` (Raw / Compressed) | `libjni_latinime.so` (Raw / Compressed) | `libjni_latinime.so` Raw Reduction vs. Phase 5 C++ |
+| --- | ---: | ---: | ---: |
+| `arm64-v8a` | 327.6 KB / 174.5 KB | 571.2 KB / 296.8 KB | -63.1% (1,548.4 KB → 571.2 KB) |
+| `armeabi-v7a` | 223.0 KB / 146.6 KB | 373.9 KB / 240.1 KB | -61.9% (980.7 KB → 373.9 KB) |
+| `x86` | 348.0 KB / 196.4 KB | 647.8 KB / 338.8 KB | -59.2% (1,586.4 KB → 647.8 KB) |
+| `x86_64` | 351.2 KB / 182.7 KB | 633.1 KB / 313.9 KB | -59.8% (1,573.1 KB → 633.1 KB) |
 
 ---
 
-## GitHub Actions CI Run History (`feat/rust-core-migration`)
+## GitHub Actions CI Run History
 
-| Phase | Commit | `build-test-auto.yml` (Test build) | `build-debug-apk.yml` (4-ABI Debug APK) | Zipped Debug APK Size |
-| --- | --- | --- | --- | ---: |
-| Phase 2 | `463e5605` | [53296540718](https://github.com/alanndz/HeliBoard/actions/runs/53296540718) (`success`) | [53296543911](https://github.com/alanndz/HeliBoard/actions/runs/53296543911) (`success`) | 26.87 MB (pre-strip) |
-| Phase 3 | `64496db2` | [53297789217](https://github.com/alanndz/HeliBoard/actions/runs/53297789217) (`success`) | [53297793005](https://github.com/alanndz/HeliBoard/actions/runs/53297793005) (`success`) | 24.40 MB |
-| Phase 4 | `7f382e9c` | [53299188893](https://github.com/alanndz/HeliBoard/actions/runs/53299188893) (`success`) | [53299191929](https://github.com/alanndz/HeliBoard/actions/runs/53299191929) (`success`) | 24.43 MB |
-| Phase 5 | `0145a0b2` | [53300368862](https://github.com/alanndz/HeliBoard/actions/runs/53300368862) (`success`) | [53300371493](https://github.com/alanndz/HeliBoard/actions/runs/53300371493) (`success`) | 24.49 MB |
-| **Phase 5 Live Wiring** | `108d9237` | [53303620263](https://github.com/alanndz/HeliBoard/actions/runs/53303620263) (`success`) | [53303623076](https://github.com/alanndz/HeliBoard/actions/runs/53303623076) (`success`) | **24.56 MB (25,753,774 bytes)** |
+| Phase | Branch | Commit | `build-test-auto.yml` (Test build) | `build-debug-apk.yml` (4-ABI Debug APK) | Zipped Debug APK Size |
+| --- | --- | --- | --- | --- | ---: |
+| Phase 2 | `feat/rust-core-migration` | `463e5605` | [53296540718](https://github.com/alanndz/HeliBoard/actions/runs/53296540718) (`success`) | [53296543911](https://github.com/alanndz/HeliBoard/actions/runs/53296543911) (`success`) | 26.87 MB (pre-strip) |
+| Phase 3 | `feat/rust-core-migration` | `64496db2` | [53297789217](https://github.com/alanndz/HeliBoard/actions/runs/53297789217) (`success`) | [53297793005](https://github.com/alanndz/HeliBoard/actions/runs/53297793005) (`success`) | 24.40 MB |
+| Phase 4 | `feat/rust-core-migration` | `7f382e9c` | [53299188893](https://github.com/alanndz/HeliBoard/actions/runs/53299188893) (`success`) | [53299191929](https://github.com/alanndz/HeliBoard/actions/runs/53299191929) (`success`) | 24.43 MB |
+| Phase 5 | `feat/rust-core-migration` | `0145a0b2` | [53300368862](https://github.com/alanndz/HeliBoard/actions/runs/53300368862) (`success`) | [53300371493](https://github.com/alanndz/HeliBoard/actions/runs/53300371493) (`success`) | 24.49 MB |
+| Phase 5 Live Wiring | `feat/rust-core-migration` | `108d9237` | [53303620263](https://github.com/alanndz/HeliBoard/actions/runs/53303620263) (`success`) | [53303623076](https://github.com/alanndz/HeliBoard/actions/runs/53303623076) (`success`) | 24.56 MB (25,753,774 B) |
+| **Phase 6** | `feat/rust-core-pure` | `1bf45b2f` | [53317301335](https://github.com/alanndz/HeliBoard/actions/runs/53317301335) (`success`) | [53317304057](https://github.com/alanndz/HeliBoard/actions/runs/53317304057) (`success`) | 24.71 MB (25,912,092 B) |
+| **Phase 7** | `feat/rust-core-pure` | `59466b58` | [53319281455](https://github.com/alanndz/HeliBoard/actions/runs/53319281455) (`success`) | [53319284706](https://github.com/alanndz/HeliBoard/actions/runs/53319284706) (`success`) | 24.80 MB (26,002,691 B) |
+| **Phase 8 (0% C++)** | `feat/rust-core-pure` | `45fbca97` | [53319926177](https://github.com/alanndz/HeliBoard/actions/runs/53319926177) (`success`) | [53319929397](https://github.com/alanndz/HeliBoard/actions/runs/53319929397) (`success`) | **23.18 MB (24,304,486 B)** |
