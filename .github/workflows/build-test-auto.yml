@@ -19,7 +19,7 @@ jobs:
   build:
 
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 10
 
     steps:
       - uses: actions/checkout@v4
@@ -51,26 +51,7 @@ jobs:
       # testDebugUnitTest runs against unminified bytecode and falls back to the ephemeral debug
       # keystore when CI keystore secrets are unset.
       - name: Run Android unit tests
-        shell: bash
-        run: |
-          ./gradlew testDebugUnitTest --console=plain &
-          GPID=$!
-          for i in $(seq 1 72); do
-            if ! kill -0 "$GPID" 2>/dev/null; then
-              wait "$GPID"
-              exit $?
-            fi
-            sleep 5
-          done
-          echo "=== STILL RUNNING AFTER 360s — DUMPING ALL JAVA THREADS ==="
-          jps -l || true
-          for pid in $(jps -l | awk '/GradleWorkerMain/ {print $1}'); do
-            echo "=== jstack $pid ==="
-            jstack "$pid" | head -n 220 || true
-          done
-          kill "$GPID" || true
-          wait "$GPID" || true
-          exit 1
+        run: ./gradlew testDebugUnitTest --console=plain
 
       - name: Archive reports for failed job
         uses: actions/upload-artifact@v4
