@@ -16,6 +16,7 @@
 
 #include "dictionary/utils/trie_map.h"
 
+#include "biancaboard_rust_ffi.h"
 #include "dictionary/utils/dict_file_writing_utils.h"
 
 namespace latinime {
@@ -182,13 +183,7 @@ const TrieMap::Result TrieMap::iterateNext(std::vector<TableIterationState> *con
  * This method is used as a hash function. This returns different values for different inputs.
  */
 uint32_t TrieMap::getBitShuffledKey(const uint32_t key) const {
-    uint32_t shuffledKey = 0;
-    for (int i = 0; i < 4; ++i) {
-        const uint32_t keyPiece = (key >> (i * 8)) & 0xFF;
-        shuffledKey ^= ((keyPiece ^ (keyPiece << 7) ^ (keyPiece << 14) ^ (keyPiece << 21))
-                & 0x11111111) << i;
-    }
-    return shuffledKey;
+    return bb_trie_map_bit_shuffled_key(key);
 }
 
 bool TrieMap::writeValue(const uint64_t value, const int terminalEntryIndex) {

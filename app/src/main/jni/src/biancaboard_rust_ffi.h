@@ -167,6 +167,71 @@ float bb_proximity_state_get_probability(
 bool bb_proximity_state_is_key_in_search_keys_after_index(
         const BbProximityInfoState *ptr, int32_t index, int32_t key_id);
 
+/* ---------- Phase 4: Dictionary Binary Utils, Header & Patricia Trie Readers ---------- */
+uint32_t bb_byte_read_uint(const uint8_t *buffer, int32_t size, int32_t pos);
+int32_t bb_byte_read_sint24_and_advance(const uint8_t *buffer, int32_t *pos);
+void bb_byte_write_uint_and_advance(uint8_t *buffer, uint32_t data, int32_t size, int32_t *pos);
+int32_t bb_byte_read_code_point_and_advance(
+        const uint8_t *buffer, const int32_t *code_point_table, int32_t *pos);
+int32_t bb_byte_read_string_and_advance(const uint8_t *buffer, int32_t max_length,
+        const int32_t *code_point_table, int32_t *out_buffer, int32_t *pos);
+int32_t bb_byte_advance_behind_string(const uint8_t *buffer, int32_t max_length, int32_t *pos);
+int32_t bb_byte_calculate_required_bytes_for_code_points(
+        const int32_t *code_points, int32_t code_point_count, bool writes_terminator);
+void bb_byte_write_code_points_and_advance(uint8_t *buffer, const int32_t *code_points,
+        int32_t code_point_count, bool writes_terminator, int32_t *pos);
+
+typedef struct BbBloomFilter {
+    uint64_t bits[16];
+} BbBloomFilter;
+void bb_bloom_filter_set(BbBloomFilter *filter, int32_t position);
+bool bb_bloom_filter_is_in(const BbBloomFilter *filter, int32_t position);
+
+int32_t bb_format_get_version(int32_t format_version);
+int32_t bb_format_detect_version(const uint8_t *buffer, size_t len);
+uint32_t bb_trie_map_bit_shuffled_key(uint32_t key);
+
+typedef struct BbDecodedProbabilityEntry {
+    uint8_t flags;
+    int32_t probability;
+    BbHistoricalInfo historical_info;
+} BbDecodedProbabilityEntry;
+uint64_t bb_prob_entry_encode(uint8_t flags, int32_t probability,
+        BbHistoricalInfo historical_info, bool has_historical_info);
+BbDecodedProbabilityEntry bb_prob_entry_decode(uint64_t encoded, bool has_historical_info);
+
+int32_t bb_sparse_table_pos_in_index(int32_t id, int32_t block_size);
+int32_t bb_sparse_table_pos_in_content(
+        int32_t id, int32_t index, int32_t block_size, int32_t data_size);
+int32_t bb_sparse_table_index_from_content_pos(
+        int32_t content_pos, int32_t block_size, int32_t data_size);
+
+int32_t bb_header_get_size(const uint8_t *dict_buf);
+uint16_t bb_header_get_flags(const uint8_t *dict_buf);
+int32_t bb_header_parse_int_code_points(
+        const int32_t *code_points, int32_t len, int32_t default_value);
+
+int32_t bb_pt_get_node_array_size_and_advance(const uint8_t *buffer, int32_t *pos);
+int32_t bb_pt_read_children_pos_and_advance(
+        const uint8_t *buffer, uint8_t flags, int32_t *pos);
+int32_t bb_dyn_pt_get_parent_pos(int32_t parent_offset, int32_t pt_node_pos);
+int32_t bb_dyn_pt_read_children_pos_and_advance(const uint8_t *buffer, int32_t *pos);
+bool bb_bigram_get_entry_and_advance(const uint8_t *buffer, size_t buf_len,
+        uint8_t *out_flags, int32_t *out_target_pos, int32_t *pos);
+bool bb_bigram_skip_all(const uint8_t *buffer, size_t buf_len, int32_t *pos);
+bool bb_v2_read_pt_node_info(const uint8_t *body, size_t body_len, int32_t pt_node_pos,
+        const int32_t *code_point_table, int32_t code_point_table_len,
+        uint8_t *out_flags, int32_t *out_code_point_count, int32_t *out_code_points,
+        int32_t *out_probability, int32_t *out_children_pos, int32_t *out_shortcut_pos,
+        int32_t *out_bigram_pos, int32_t *out_sibling_pos);
+int32_t bb_v2_dict_get_word_id(const uint8_t *body, size_t body_len,
+        const int32_t *code_point_table, int32_t code_point_table_len,
+        const int32_t *word, int32_t word_len, bool force_lower_case);
+int32_t bb_v2_dict_get_code_points_and_prob(const uint8_t *body, size_t body_len,
+        const int32_t *code_point_table, int32_t code_point_table_len,
+        int32_t word_id, int32_t max_code_point_count, int32_t *out_code_points,
+        int32_t *out_unigram_prob);
+
 #ifdef __cplusplus
 }
 #endif

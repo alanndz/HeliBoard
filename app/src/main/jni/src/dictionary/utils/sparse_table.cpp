@@ -16,6 +16,8 @@
 
 #include "dictionary/utils/sparse_table.h"
 
+#include "biancaboard_rust_ffi.h"
+
 namespace latinime {
 
 const int SparseTable::NOT_EXIST = -1;
@@ -86,16 +88,20 @@ bool SparseTable::set(const int id, const uint32_t value) {
 }
 
 int SparseTable::getIndexFromContentTablePos(const int contentTablePos) const {
-    return contentTablePos / mDataSize / mBlockSize;
+    return static_cast<int>(bb_sparse_table_index_from_content_pos(
+            static_cast<int32_t>(contentTablePos),
+            static_cast<int32_t>(mBlockSize), static_cast<int32_t>(mDataSize)));
 }
 
 int SparseTable::getPosInIndexTable(const int id) const {
-    return (id / mBlockSize) * INDEX_SIZE;
+    return static_cast<int>(bb_sparse_table_pos_in_index(
+            static_cast<int32_t>(id), static_cast<int32_t>(mBlockSize)));
 }
 
 int SparseTable::getPosInContentTable(const int id, const int index) const {
-    const int offset = id % mBlockSize;
-    return (index * mBlockSize + offset) * mDataSize;
+    return static_cast<int>(bb_sparse_table_pos_in_content(
+            static_cast<int32_t>(id), static_cast<int32_t>(index),
+            static_cast<int32_t>(mBlockSize), static_cast<int32_t>(mDataSize)));
 }
 
 } // namespace latinime

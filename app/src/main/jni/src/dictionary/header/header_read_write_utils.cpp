@@ -21,6 +21,7 @@
 #include <memory>
 #include <vector>
 
+#include "biancaboard_rust_ffi.h"
 #include "defines.h"
 #include "dictionary/utils/buffer_with_extendable_buffer.h"
 #include "dictionary/utils/byte_array_utils.h"
@@ -48,16 +49,12 @@ const HeaderReadWriteUtils::DictionaryFlags HeaderReadWriteUtils::NO_FLAGS = 0;
 typedef DictionaryHeaderStructurePolicy::AttributeMap AttributeMap;
 
 /* static */ int HeaderReadWriteUtils::getHeaderSize(const uint8_t *const dictBuf) {
-    // See the format of the header in the comment in
-    // BinaryDictionaryFormatUtils::detectFormatVersion()
-    return ByteArrayUtils::readUint32(dictBuf, HEADER_MAGIC_NUMBER_SIZE
-            + HEADER_DICTIONARY_VERSION_SIZE + HEADER_FLAG_SIZE);
+    return static_cast<int>(bb_header_get_size(dictBuf));
 }
 
 /* static */ HeaderReadWriteUtils::DictionaryFlags
         HeaderReadWriteUtils::getFlags(const uint8_t *const dictBuf) {
-    return ByteArrayUtils::readUint16(dictBuf,
-            HEADER_MAGIC_NUMBER_SIZE + HEADER_DICTIONARY_VERSION_SIZE);
+    return bb_header_get_flags(dictBuf);
 }
 
 /* static */ HeaderReadWriteUtils::DictionaryFlags
@@ -218,22 +215,12 @@ typedef DictionaryHeaderStructurePolicy::AttributeMap AttributeMap;
         const AttributeMap *const headerAttributes, const AttributeMap::key_type *const key,
         const int defaultValue) {
     AttributeMap::const_iterator it = headerAttributes->find(*key);
-    if (it != headerAttributes->end()) {
-        int value = 0;
-        bool isNegative = false;
-        for (size_t i = 0; i < it->second.size(); ++i) {
-            if (i == 0 && it->second.at(i) == '-') {
-                isNegative = true;
-            } else {
-                if (!isdigit(it->second.at(i))) {
-                    // If not a number.
-                    return defaultValue;
-                }
-                value *= 10;
-                value += it->second.at(i) - '0';
-            }
-        }
-        return isNegative ? -value : value;
+    if (it != headerAttributes->end() && !it->second.empty()) {
+        static_assert(sizeof(int) == sizeof(int32_t), "int must be 32-bit");
+        return static_cast<int>(bb_header_parse_int_code_points(
+                reinterpret_cast<const int32_t *>(it->second.data()),
+                static_cast<int32_t>(it->second.size()),
+                static_cast<int32_t>(defaultValue)));
     }
     return defaultValue;
 }

@@ -7,6 +7,8 @@
 
 pub mod char_utils;
 pub mod defines;
+pub mod dict_reader;
+pub mod dict_utils;
 pub mod edit_distance;
 pub mod forgetting_curve;
 pub mod geometry;

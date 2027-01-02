@@ -20,6 +20,7 @@
 #include <climits>
 #include <cstdint>
 
+#include "biancaboard_rust_ffi.h"
 #include "defines.h"
 #include "dictionary/property/historical_info.h"
 #include "dictionary/property/ngram_property.h"
@@ -98,46 +99,24 @@ class ProbabilityEntry {
     }
 
     uint64_t encode(const bool hasHistoricalInfo) const {
-        uint64_t encodedEntry = static_cast<uint8_t>(mFlags);
-        if (hasHistoricalInfo) {
-            encodedEntry = (encodedEntry << (Ver4DictConstants::TIME_STAMP_FIELD_SIZE * CHAR_BIT))
-                    | static_cast<uint32_t>(mHistoricalInfo.getTimestamp());
-            encodedEntry = (encodedEntry << (Ver4DictConstants::WORD_LEVEL_FIELD_SIZE * CHAR_BIT))
-                    | static_cast<uint8_t>(mHistoricalInfo.getLevel());
-            encodedEntry = (encodedEntry << (Ver4DictConstants::WORD_COUNT_FIELD_SIZE * CHAR_BIT))
-                    | static_cast<uint16_t>(mHistoricalInfo.getCount());
-        } else {
-            encodedEntry = (encodedEntry << (Ver4DictConstants::PROBABILITY_SIZE * CHAR_BIT))
-                    | static_cast<uint8_t>(mProbability);
-        }
-        return encodedEntry;
+        const BbHistoricalInfo hi{
+                static_cast<int32_t>(mHistoricalInfo.getTimestamp()),
+                static_cast<int32_t>(mHistoricalInfo.getLevel()),
+                static_cast<int32_t>(mHistoricalInfo.getCount())};
+        return bb_prob_entry_encode(
+                mFlags, static_cast<int32_t>(mProbability), hi, hasHistoricalInfo);
     }
 
     static ProbabilityEntry decode(const uint64_t encodedEntry, const bool hasHistoricalInfo) {
+        const BbDecodedProbabilityEntry dec = bb_prob_entry_decode(encodedEntry, hasHistoricalInfo);
         if (hasHistoricalInfo) {
-            const int flags = readFromEncodedEntry(encodedEntry,
-                    Ver4DictConstants::FLAGS_IN_LANGUAGE_MODEL_SIZE,
-                    Ver4DictConstants::TIME_STAMP_FIELD_SIZE
-                            + Ver4DictConstants::WORD_LEVEL_FIELD_SIZE
-                            + Ver4DictConstants::WORD_COUNT_FIELD_SIZE);
-            const int timestamp = readFromEncodedEntry(encodedEntry,
-                    Ver4DictConstants::TIME_STAMP_FIELD_SIZE,
-                    Ver4DictConstants::WORD_LEVEL_FIELD_SIZE
-                            + Ver4DictConstants::WORD_COUNT_FIELD_SIZE);
-            const int level = readFromEncodedEntry(encodedEntry,
-                    Ver4DictConstants::WORD_LEVEL_FIELD_SIZE,
-                    Ver4DictConstants::WORD_COUNT_FIELD_SIZE);
-            const int count = readFromEncodedEntry(encodedEntry,
-                    Ver4DictConstants::WORD_COUNT_FIELD_SIZE, 0 /* pos */);
-            const HistoricalInfo historicalInfo(timestamp, level, count);
-            return ProbabilityEntry(flags, &historicalInfo);
+            const HistoricalInfo historicalInfo(
+                    static_cast<int>(dec.historical_info.timestamp),
+                    static_cast<int>(dec.historical_info.level),
+                    static_cast<int>(dec.historical_info.count));
+            return ProbabilityEntry(static_cast<int>(dec.flags), &historicalInfo);
         } else {
-            const int flags = readFromEncodedEntry(encodedEntry,
-                    Ver4DictConstants::FLAGS_IN_LANGUAGE_MODEL_SIZE,
-                    Ver4DictConstants::PROBABILITY_SIZE);
-            const int probability = readFromEncodedEntry(encodedEntry,
-                    Ver4DictConstants::PROBABILITY_SIZE, 0 /* pos */);
-            return ProbabilityEntry(flags, probability);
+            return ProbabilityEntry(static_cast<int>(dec.flags), static_cast<int>(dec.probability));
         }
     }
 

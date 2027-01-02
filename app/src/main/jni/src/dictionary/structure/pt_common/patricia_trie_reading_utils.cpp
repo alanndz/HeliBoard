@@ -16,6 +16,7 @@
 
 #include "dictionary/structure/pt_common/patricia_trie_reading_utils.h"
 
+#include "biancaboard_rust_ffi.h"
 #include "defines.h"
 #include "dictionary/interface/dictionary_bigrams_structure_policy.h"
 #include "dictionary/interface/dictionary_shortcuts_structure_policy.h"
@@ -46,13 +47,9 @@ const PtReadingUtils::NodeFlags PtReadingUtils::FLAG_IS_POSSIBLY_OFFENSIVE = 0x0
 
 /* static */ int PtReadingUtils::getPtNodeArraySizeAndAdvancePosition(
         const uint8_t *const buffer, int *const pos) {
-    const uint8_t firstByte = ByteArrayUtils::readUint8AndAdvancePosition(buffer, pos);
-    if (firstByte < 0x80) {
-        return firstByte;
-    } else {
-        return ((firstByte & 0x7F) << 8) ^ ByteArrayUtils::readUint8AndAdvancePosition(
-                buffer, pos);
-    }
+    static_assert(sizeof(int) == sizeof(int32_t), "int must be 32-bit");
+    return static_cast<int>(bb_pt_get_node_array_size_and_advance(
+            buffer, reinterpret_cast<int32_t *>(pos)));
 }
 
 /* static */ PtReadingUtils::NodeFlags PtReadingUtils::getFlagsAndAdvancePosition(
@@ -113,24 +110,9 @@ const PtReadingUtils::NodeFlags PtReadingUtils::FLAG_IS_POSSIBLY_OFFENSIVE = 0x0
 
 /* static */ int PtReadingUtils::readChildrenPositionAndAdvancePosition(
         const uint8_t *const buffer, const NodeFlags flags, int *const pos) {
-    const int base = *pos;
-    int offset = 0;
-    switch (MASK_CHILDREN_POSITION_TYPE & flags) {
-        case FLAG_CHILDREN_POSITION_TYPE_ONEBYTE:
-            offset = ByteArrayUtils::readUint8AndAdvancePosition(buffer, pos);
-            break;
-        case FLAG_CHILDREN_POSITION_TYPE_TWOBYTES:
-            offset = ByteArrayUtils::readUint16AndAdvancePosition(buffer, pos);
-            break;
-        case FLAG_CHILDREN_POSITION_TYPE_THREEBYTES:
-            offset = ByteArrayUtils::readUint24AndAdvancePosition(buffer, pos);
-            break;
-        default:
-            // If we come here, it means we asked for the children of a word with
-            // no children.
-            return NOT_A_DICT_POS;
-    }
-    return base + offset;
+    static_assert(sizeof(int) == sizeof(int32_t), "int must be 32-bit");
+    return static_cast<int>(bb_pt_read_children_pos_and_advance(
+            buffer, flags, reinterpret_cast<int32_t *>(pos)));
 }
 
 /* static */ void PtReadingUtils::readPtNodeInfo(const uint8_t *const dictBuf, const int ptNodePos,

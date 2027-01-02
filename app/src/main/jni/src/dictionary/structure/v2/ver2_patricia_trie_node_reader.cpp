@@ -16,6 +16,7 @@
 
 #include "dictionary/structure/v2/ver2_patricia_trie_node_reader.h"
 
+#include "biancaboard_rust_ffi.h"
 #include "dictionary/structure/pt_common/patricia_trie_reading_utils.h"
 
 namespace latinime {
@@ -29,24 +30,29 @@ const PtNodeParams Ver2ParticiaTrieNodeReader::fetchPtNodeParamsInBufferFromPtNo
         ASSERT(false);
         return PtNodeParams();
     }
-    PatriciaTrieReadingUtils::NodeFlags flags;
-    int mergedNodeCodePointCount = 0;
-    int mergedNodeCodePoints[MAX_WORD_LENGTH];
-    int probability = NOT_A_PROBABILITY;
-    int childrenPos = NOT_A_DICT_POS;
-    int shortcutPos = NOT_A_DICT_POS;
-    int bigramPos = NOT_A_DICT_POS;
-    int siblingPos = NOT_A_DICT_POS;
-    PatriciaTrieReadingUtils::readPtNodeInfo(mBuffer.data(), ptNodePos, mShortcutPolicy,
-            mBigramPolicy, mCodePointTable, &flags, &mergedNodeCodePointCount, mergedNodeCodePoints,
-            &probability, &childrenPos, &shortcutPos, &bigramPos, &siblingPos);
-    if (mergedNodeCodePointCount <= 0) {
-        AKLOGE("Empty PtNode is not allowed. Code point count: %d", mergedNodeCodePointCount);
+    PatriciaTrieReadingUtils::NodeFlags flags = 0;
+    int32_t mergedNodeCodePointCount = 0;
+    int32_t mergedNodeCodePoints[MAX_WORD_LENGTH];
+    int32_t probability = NOT_A_PROBABILITY;
+    int32_t childrenPos = NOT_A_DICT_POS;
+    int32_t shortcutPos = NOT_A_DICT_POS;
+    int32_t bigramPos = NOT_A_DICT_POS;
+    int32_t siblingPos = NOT_A_DICT_POS;
+    static_assert(sizeof(int) == sizeof(int32_t), "int must be 32-bit");
+    if (!bb_v2_read_pt_node_info(mBuffer.data(), mBuffer.size(), static_cast<int32_t>(ptNodePos),
+            reinterpret_cast<const int32_t *>(mCodePointTable), mCodePointTable ? 224 : 0,
+            &flags, &mergedNodeCodePointCount, mergedNodeCodePoints,
+            &probability, &childrenPos, &shortcutPos, &bigramPos, &siblingPos)
+            || mergedNodeCodePointCount <= 0) {
+        AKLOGE("Failed to read PtNode at pos: %d, count: %d", ptNodePos, mergedNodeCodePointCount);
         ASSERT(false);
         return PtNodeParams();
     }
-    return PtNodeParams(ptNodePos, flags, mergedNodeCodePointCount, mergedNodeCodePoints,
-            probability, childrenPos, shortcutPos, bigramPos, siblingPos);
+    return PtNodeParams(ptNodePos, flags, static_cast<int>(mergedNodeCodePointCount),
+            reinterpret_cast<const int *>(mergedNodeCodePoints),
+            static_cast<int>(probability), static_cast<int>(childrenPos),
+            static_cast<int>(shortcutPos), static_cast<int>(bigramPos),
+            static_cast<int>(siblingPos));
 }
 
 }

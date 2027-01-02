@@ -92,6 +92,62 @@ def main() -> int:
         ])
         run_cmd([str(phase3_bin)])
 
+        # Phase 4 C++ <-> Rust FFI parity test (binary dict utils + real main_id.dict)
+        phase4_bin = tmp / "phase4_parity_test"
+        phase4_sources = [
+            ROOT / "rust" / "host_ffi_tests" / "phase4_parity_test.cpp",
+            JNI_SRC / "utils" / "char_utils.cpp",
+            JNI_SRC / "utils" / "time_keeper.cpp",
+            JNI_SRC / "dictionary" / "header" / "header_policy.cpp",
+            JNI_SRC / "dictionary" / "header" / "header_read_write_utils.cpp",
+            JNI_SRC / "dictionary" / "property" / "ngram_context.cpp",
+            JNI_SRC / "dictionary" / "structure" / "pt_common" / "bigram" / "bigram_list_read_write_utils.cpp",
+            JNI_SRC / "dictionary" / "structure" / "pt_common" / "dynamic_pt_reading_helper.cpp",
+            JNI_SRC / "dictionary" / "structure" / "pt_common" / "dynamic_pt_reading_utils.cpp",
+            JNI_SRC / "dictionary" / "structure" / "pt_common" / "patricia_trie_reading_utils.cpp",
+            JNI_SRC / "dictionary" / "structure" / "pt_common" / "shortcut" / "shortcut_list_reading_utils.cpp",
+            JNI_SRC / "dictionary" / "structure" / "v2" / "patricia_trie_policy.cpp",
+            JNI_SRC / "dictionary" / "structure" / "v2" / "ver2_patricia_trie_node_reader.cpp",
+            JNI_SRC / "dictionary" / "structure" / "v2" / "ver2_pt_node_array_reader.cpp",
+            JNI_SRC / "dictionary" / "structure" / "v4" / "ver4_dict_constants.cpp",
+            JNI_SRC / "dictionary" / "structure" / "v4" / "content" / "terminal_position_lookup_table.cpp",
+            JNI_SRC / "dictionary" / "utils" / "buffer_with_extendable_buffer.cpp",
+            JNI_SRC / "dictionary" / "utils" / "byte_array_utils.cpp",
+            JNI_SRC / "dictionary" / "utils" / "dict_file_writing_utils.cpp",
+            JNI_SRC / "dictionary" / "utils" / "file_utils.cpp",
+            JNI_SRC / "dictionary" / "utils" / "format_utils.cpp",
+            JNI_SRC / "dictionary" / "utils" / "mmapped_buffer.cpp",
+            JNI_SRC / "dictionary" / "utils" / "multi_bigram_map.cpp",
+            JNI_SRC / "dictionary" / "utils" / "probability_utils.cpp",
+            JNI_SRC / "dictionary" / "utils" / "sparse_table.cpp",
+            JNI_SRC / "dictionary" / "utils" / "trie_map.cpp",
+            JNI_SRC / "suggest" / "core" / "dicnode" / "dic_node.cpp",
+            JNI_SRC / "suggest" / "core" / "dicnode" / "dic_node_utils.cpp",
+            JNI_SRC / "suggest" / "core" / "dictionary" / "error_type_utils.cpp",
+        ]
+        run_cmd([
+            "g++",
+            "-std=c++17",
+            "-O2",
+            "-ffunction-sections",
+            "-fdata-sections",
+            "-DBB_NO_JNI",
+            "-Wall",
+            "-Wextra",
+            "-Wno-unused-parameter",
+            "-Wno-unused-function",
+            f"-I{JNI_SRC}",
+            *[str(s) for s in phase4_sources],
+            str(RUST_LIB),
+            "-Wl,--gc-sections",
+            "-lpthread",
+            "-ldl",
+            "-lm",
+            "-o",
+            str(phase4_bin),
+        ])
+        run_cmd([str(phase4_bin), str(ROOT / "app" / "src" / "main" / "assets" / "dicts" / "main_id.dict")])
+
     return 0
 
 

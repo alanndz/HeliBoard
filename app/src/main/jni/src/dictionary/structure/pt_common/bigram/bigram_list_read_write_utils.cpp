@@ -16,6 +16,7 @@
 
 #include "dictionary/structure/pt_common/bigram/bigram_list_read_write_utils.h"
 
+#include "biancaboard_rust_ffi.h"
 #include "dictionary/utils/byte_array_utils.h"
 #include "dictionary/utils/buffer_with_extendable_buffer.h"
 
@@ -41,33 +42,19 @@ const BigramListReadWriteUtils::BigramFlags
 /* static */ bool BigramListReadWriteUtils::getBigramEntryPropertiesAndAdvancePosition(
         const ReadOnlyByteArrayView buffer, BigramFlags *const outBigramFlags,
         int *const outTargetPtNodePos, int *const bigramEntryPos) {
-    if (static_cast<int>(buffer.size()) <= *bigramEntryPos) {
-        AKLOGE("Read invalid pos in getBigramEntryPropertiesAndAdvancePosition(). bufSize: %zd, "
-                "bigramEntryPos: %d.", buffer.size(), *bigramEntryPos);
-        return false;
-    }
-    const BigramFlags bigramFlags = ByteArrayUtils::readUint8AndAdvancePosition(buffer.data(),
-            bigramEntryPos);
-    if (outBigramFlags) {
-        *outBigramFlags = bigramFlags;
-    }
-    const int targetPos = getBigramAddressAndAdvancePosition(buffer, bigramFlags, bigramEntryPos);
-    if (outTargetPtNodePos) {
-        *outTargetPtNodePos = targetPos;
-    }
-    return true;
+    static_assert(sizeof(int) == sizeof(int32_t), "int must be 32-bit");
+    return bb_bigram_get_entry_and_advance(
+            buffer.data(), buffer.size(),
+            outBigramFlags,
+            reinterpret_cast<int32_t *>(outTargetPtNodePos),
+            reinterpret_cast<int32_t *>(bigramEntryPos));
 }
 
 /* static */ bool BigramListReadWriteUtils::skipExistingBigrams(const ReadOnlyByteArrayView buffer,
         int *const bigramListPos) {
-    BigramFlags flags;
-    do {
-        if (!getBigramEntryPropertiesAndAdvancePosition(buffer, &flags, 0 /* outTargetPtNodePos */,
-                bigramListPos)) {
-            return false;
-        }
-    } while(hasNext(flags));
-    return true;
+    static_assert(sizeof(int) == sizeof(int32_t), "int must be 32-bit");
+    return bb_bigram_skip_all(
+            buffer.data(), buffer.size(), reinterpret_cast<int32_t *>(bigramListPos));
 }
 
 /* static */ int BigramListReadWriteUtils::getBigramAddressAndAdvancePosition(

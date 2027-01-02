@@ -16,6 +16,7 @@
 
 #include "dictionary/structure/pt_common/dynamic_pt_reading_utils.h"
 
+#include "biancaboard_rust_ffi.h"
 #include "defines.h"
 #include "dictionary/utils/byte_array_utils.h"
 
@@ -46,27 +47,15 @@ const int DynamicPtReadingUtils::DICT_OFFSET_ZERO_OFFSET = 0x7FFFFF;
 
 /* static */ int DynamicPtReadingUtils::getParentPtNodePos(const int parentOffset,
         const int ptNodePos) {
-    if (parentOffset == DICT_OFFSET_INVALID) {
-        return NOT_A_DICT_POS;
-    } else if (parentOffset == DICT_OFFSET_ZERO_OFFSET) {
-        return ptNodePos;
-    } else {
-        return parentOffset + ptNodePos;
-    }
+    return static_cast<int>(bb_dyn_pt_get_parent_pos(
+            static_cast<int32_t>(parentOffset), static_cast<int32_t>(ptNodePos)));
 }
 
 /* static */ int DynamicPtReadingUtils::readChildrenPositionAndAdvancePosition(
         const uint8_t *const buffer, int *const pos) {
-    const int base = *pos;
-    const int offset = ByteArrayUtils::readSint24AndAdvancePosition(buffer, pos);
-    if (offset == DICT_OFFSET_INVALID) {
-        // The PtNode does not have children.
-        return NOT_A_DICT_POS;
-    } else if (offset == DICT_OFFSET_ZERO_OFFSET) {
-        return base;
-    } else {
-        return base + offset;
-    }
+    static_assert(sizeof(int) == sizeof(int32_t), "int must be 32-bit");
+    return static_cast<int>(bb_dyn_pt_read_children_pos_and_advance(
+            buffer, reinterpret_cast<int32_t *>(pos)));
 }
 
 } // namespace latinime
