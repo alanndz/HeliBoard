@@ -24,6 +24,7 @@
 #include "dictionary/property/word_attributes.h"
 #include "dictionary/property/word_property.h"
 #include "dictionary/utils/binary_dictionary_shortcut_iterator.h"
+#include "utils/byte_array_view.h"
 #include "utils/int_array_view.h"
 
 namespace latinime {
@@ -113,6 +114,12 @@ class DictionaryStructureWithBufferPolicy {
             int *const outCodePointCount) = 0;
 
     virtual bool isCorrupted() const = 0;
+
+    // Returns the raw read-only V2/V202 dictionary file bytes (header + body) for direct
+    // Rust engine dispatch, or an empty view for non-V2 / mutable (e.g. Ver4) dictionaries.
+    virtual const ReadOnlyByteArrayView getReadOnlyV2DictBuffer() const {
+        return ReadOnlyByteArrayView();
+    }
 
  protected:
     DictionaryStructureWithBufferPolicy() {}

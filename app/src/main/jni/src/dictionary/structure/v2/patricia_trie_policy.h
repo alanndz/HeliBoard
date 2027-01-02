@@ -150,6 +150,11 @@ class PatriciaTriePolicy : public DictionaryStructureWithBufferPolicy {
         return mIsCorrupted;
     }
 
+    const ReadOnlyByteArrayView getReadOnlyV2DictBuffer() const override {
+        return mMmappedBuffer ? mMmappedBuffer->getReadOnlyByteArrayView()
+                : ReadOnlyByteArrayView();
+    }
+
  private:
     DISALLOW_IMPLICIT_CONSTRUCTORS(PatriciaTriePolicy);
 

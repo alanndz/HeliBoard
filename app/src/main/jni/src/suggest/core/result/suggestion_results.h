@@ -65,6 +65,17 @@ class SuggestionResults {
         return bb_suggestion_results_count(mRustResults);
     }
 
+    int getMaxSuggestionCount() const {
+        return mMaxSuggestionCount;
+    }
+
+    void replaceRustResults(BbSuggestionResults *const newResults) {
+        if (newResults && newResults != mRustResults) {
+            bb_suggestion_results_destroy(mRustResults);
+            mRustResults = newResults;
+        }
+    }
+
     bool popSuggestion(int *const outCodePoints, const int maxCodePoints,
             int *const outCodePointCount, int *const outScore, int *const outType,
             int *const outSpaceIndex, int *const outAutoCommitConfidence) {

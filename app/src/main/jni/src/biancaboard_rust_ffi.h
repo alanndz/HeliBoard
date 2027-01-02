@@ -325,6 +325,9 @@ BbSuggestionResults *bb_v2_predict_next_words(const uint8_t *dict_bytes, size_t 
         const int32_t *prev_word, int32_t prev_word_len, int32_t max_results);
 int32_t bb_v2_max_probability_of_exact_matches(const uint8_t *dict_bytes, size_t dict_len,
         const int32_t *word, int32_t word_len);
+void bb_v2_reset_runtime_dispatch_counts(void);
+void bb_v2_get_runtime_dispatch_counts(
+        uint64_t *out_suggest, uint64_t *out_predict, uint64_t *out_exact_match);
 
 #ifdef __cplusplus
 }

@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
@@ -29,7 +30,9 @@
 #include "suggest/core/result/suggestions_output_utils.h"
 #include "suggest/core/session/dic_traverse_session.h"
 #include "suggest/core/suggest_options.h"
+#include "suggest/policyimpl/gesture/gesture_suggest_policy_factory.h"
 #include "suggest/policyimpl/typing/typing_scoring.h"
+#include "suggest/policyimpl/typing/typing_suggest_policy_factory.h"
 #include "suggest/policyimpl/typing/typing_traversal.h"
 
 using namespace latinime;
@@ -226,6 +229,81 @@ static void testLeafPoliciesAndResults() {
             drained.size() > 2 ? drained[2].first.c_str() : "-");
 }
 
+// Proxy policy delegating every dictionary operation to an inner PatriciaTriePolicy
+// EXCEPT getReadOnlyV2DictBuffer(), which returns an empty view (modeling mutable Ver4
+// user-history dictionaries that must fall back to the C++ Suggest / Ver4 path).
+class NonV2FallbackProxyPolicy : public DictionaryStructureWithBufferPolicy {
+ public:
+    explicit NonV2FallbackProxyPolicy(std::unique_ptr<PatriciaTriePolicy> inner)
+            : mInner(std::move(inner)) {}
+
+    int getRootPosition() const override { return mInner->getRootPosition(); }
+    void createAndGetAllChildDicNodes(const DicNode *const dicNode,
+            DicNodeVector *const childDicNodes) const override {
+        mInner->createAndGetAllChildDicNodes(dicNode, childDicNodes);
+    }
+    int getCodePointsAndReturnCodePointCount(const int wordId, const int maxCodePointCount,
+            int *const outCodePoints) const override {
+        return mInner->getCodePointsAndReturnCodePointCount(wordId, maxCodePointCount,
+                outCodePoints);
+    }
+    int getWordId(const CodePointArrayView wordCodePoints,
+            const bool forceLowerCaseSearch) const override {
+        return mInner->getWordId(wordCodePoints, forceLowerCaseSearch);
+    }
+    const WordAttributes getWordAttributesInContext(const WordIdArrayView prevWordIds,
+            const int wordId, MultiBigramMap *const multiBigramMap) const override {
+        return mInner->getWordAttributesInContext(prevWordIds, wordId, multiBigramMap);
+    }
+    int getProbability(const int unigramProbability, const int bigramProbability) const override {
+        return mInner->getProbability(unigramProbability, bigramProbability);
+    }
+    int getProbabilityOfWord(const WordIdArrayView prevWordIds, const int wordId) const override {
+        return mInner->getProbabilityOfWord(prevWordIds, wordId);
+    }
+    void iterateNgramEntries(const WordIdArrayView prevWordIds,
+            NgramListener *const listener) const override {
+        mInner->iterateNgramEntries(prevWordIds, listener);
+    }
+    BinaryDictionaryShortcutIterator getShortcutIterator(const int wordId) const override {
+        return mInner->getShortcutIterator(wordId);
+    }
+    const DictionaryHeaderStructurePolicy *getHeaderStructurePolicy() const override {
+        return mInner->getHeaderStructurePolicy();
+    }
+    bool addUnigramEntry(const CodePointArrayView w, const UnigramProperty *const p) override {
+        return mInner->addUnigramEntry(w, p);
+    }
+    bool removeUnigramEntry(const CodePointArrayView w) override {
+        return mInner->removeUnigramEntry(w);
+    }
+    bool addNgramEntry(const NgramProperty *const p) override { return mInner->addNgramEntry(p); }
+    bool removeNgramEntry(const NgramContext *const c, const CodePointArrayView w) override {
+        return mInner->removeNgramEntry(c, w);
+    }
+    bool updateEntriesForWordWithNgramContext(const NgramContext *const c,
+            const CodePointArrayView w, const bool v, const HistoricalInfo h) override {
+        return mInner->updateEntriesForWordWithNgramContext(c, w, v, h);
+    }
+    bool flush(const char *const f) override { return mInner->flush(f); }
+    bool flushWithGC(const char *const f) override { return mInner->flushWithGC(f); }
+    bool needsToRunGC(const bool m) const override { return mInner->needsToRunGC(m); }
+    void getProperty(const char *const q, const int ql, char *const r, const int ml) override {
+        mInner->getProperty(q, ql, r, ml);
+    }
+    const WordProperty getWordProperty(const CodePointArrayView w) const override {
+        return mInner->getWordProperty(w);
+    }
+    int getNextWordAndNextToken(const int t, int *const cp, int *const len) override {
+        return mInner->getNextWordAndNextToken(t, cp, len);
+    }
+    bool isCorrupted() const override { return mInner->isCorrupted(); }
+    // Deliberately inherits default empty getReadOnlyV2DictBuffer() -> C++ fallback!
+
+ private:
+    std::unique_ptr<PatriciaTriePolicy> mInner;
+};
+
 static void testRealMainIdDictEndToEnd(const std::string &dictPath) {
     std::ifstream ifs(dictPath, std::ios::binary | std::ios::ate);
     CHECK(ifs.good(), "failed to open %s", dictPath.c_str());
@@ -235,24 +313,36 @@ static void testRealMainIdDictEndToEnd(const std::string &dictPath) {
     std::vector<uint8_t> rawDict(static_cast<size_t>(dictSize));
     ifs.read(reinterpret_cast<char *>(rawDict.data()), dictSize);
 
-    auto mmapped = MmappedBuffer::openBuffer(dictPath.c_str(), 0, static_cast<int>(dictSize), false);
-    CHECK(mmapped != nullptr, "MmappedBuffer::openBuffer succeeded");
-    if (!mmapped) return;
+    // Register a mock gesture policy so we can also verify IS_GESTURE=1 falls back to C++ mGestureSuggest
+    // without incrementing the Rust V2 typing dispatch counter.
+    GestureSuggestPolicyFactory::setGestureSuggestPolicyFactoryMethod(
+            &TypingSuggestPolicyFactory::getTypingSuggestPolicy);
 
-    DictionaryStructureWithBufferPolicy::StructurePolicyPtr policy(
-            new PatriciaTriePolicy(std::move(mmapped)));
-    Dictionary dict(std::move(policy));
+    // 1. Live V2/V202 Dictionary (PatriciaTriePolicy) -> MUST dispatch live to Rust engine!
+    auto mmappedLive = MmappedBuffer::openBuffer(
+            dictPath.c_str(), 0, static_cast<int>(dictSize), false);
+    CHECK(mmappedLive != nullptr, "MmappedBuffer::openBuffer (live) succeeded");
+    if (!mmappedLive) return;
+    DictionaryStructureWithBufferPolicy::StructurePolicyPtr livePolicy(
+            new PatriciaTriePolicy(std::move(mmappedLive)));
+    Dictionary liveDict(std::move(livePolicy));
+
+    // 2. Non-V2 Fallback Dictionary (models Ver4 mutable dict) -> MUST fall back to C++!
+    auto mmappedFallback = MmappedBuffer::openBuffer(
+            dictPath.c_str(), 0, static_cast<int>(dictSize), false);
+    CHECK(mmappedFallback != nullptr, "MmappedBuffer::openBuffer (fallback) succeeded");
+    if (!mmappedFallback) return;
+    DictionaryStructureWithBufferPolicy::StructurePolicyPtr fallbackPolicy(
+            new NonV2FallbackProxyPolicy(
+                    std::unique_ptr<PatriciaTriePolicy>(
+                            new PatriciaTriePolicy(std::move(mmappedFallback)))));
+    Dictionary fallbackDict(std::move(fallbackPolicy));
     DicTraverseSession session(true /* usesLargeCache */);
 
     QwertyFixture qw;
     ProximityInfo cppPinfo(qw.keyboardWidth, qw.keyboardHeight, qw.gridWidth, qw.gridHeight,
             qw.kw, qw.kh, qw.proxChars.data(), static_cast<int>(qw.proxChars.size()),
             static_cast<int>(qw.codes.size()), qw.xs.data(), qw.ys.data(), qw.ws.data(),
-            qw.hs.data(), qw.codes.data(), nullptr, nullptr, nullptr);
-    BbProximityInfo *rustPinfo = bb_proximity_info_create(
-            qw.keyboardWidth, qw.keyboardHeight, qw.gridWidth, qw.gridHeight, qw.kw, qw.kh,
-            qw.proxChars.data(), static_cast<int32_t>(qw.proxChars.size()),
-            static_cast<int32_t>(qw.codes.size()), qw.xs.data(), qw.ys.data(), qw.ws.data(),
             qw.hs.data(), qw.codes.data(), nullptr, nullptr, nullptr);
 
     const int optsArr[5] = {
@@ -278,93 +368,157 @@ static void testRealMainIdDictEndToEnd(const std::string &dictPath) {
         { "terimakasih", "terima kasih" },
     };
 
+    bb_v2_reset_runtime_dispatch_counts();
+    uint64_t expectedSuggestDispatches = 0;
+
     for (const auto &tc : cases) {
         std::vector<int> cps, xs, ys;
         qw.wordToTouch(tc.typed, cps, xs, ys);
         std::vector<int> times(cps.size(), 0);
         std::vector<int> pids(cps.size(), 0);
 
-        SuggestionResults cppRes(MAX_RESULTS);
-        dict.getSuggestions(&cppPinfo, &session, xs.data(), ys.data(), times.data(), pids.data(),
-                cps.data(), static_cast<int>(cps.size()), &emptyContext, &suggestOpts, -1.0f,
-                &cppRes);
-        const auto cppWords = drainCppResults(cppRes);
+        // Live V2 Dictionary call -> must dispatch into Rust bb_v2_suggest_typing!
+        SuggestionResults liveRes(MAX_RESULTS);
+        liveDict.getSuggestions(&cppPinfo, &session, xs.data(), ys.data(), times.data(),
+                pids.data(), cps.data(), static_cast<int>(cps.size()), &emptyContext,
+                &suggestOpts, -1.0f, &liveRes);
+        ++expectedSuggestDispatches;
+        uint64_t sc = 0, pc = 0, ec = 0;
+        bb_v2_get_runtime_dispatch_counts(&sc, &pc, &ec);
+        CHECK(sc == expectedSuggestDispatches,
+                "live Dictionary::getSuggestions must dispatch to Rust (got %llu, expected %llu)",
+                static_cast<unsigned long long>(sc),
+                static_cast<unsigned long long>(expectedSuggestDispatches));
+        const auto liveWords = drainCppResults(liveRes);
 
-        BbSuggestionResults *rustRes = bb_v2_suggest_typing(
-                rawDict.data(), rawDict.size(), rustPinfo, cps.data(), xs.data(), ys.data(),
-                static_cast<int32_t>(cps.size()), NOT_A_WORD_ID, -1.0f, true, 1.0f, MAX_RESULTS);
-        const auto rustWords = drainRustResults(rustRes);
-        bb_suggestion_results_destroy(rustRes);
+        // Non-V2 Fallback Dictionary call -> must use C++ Suggest (NOT increment Rust counter)!
+        SuggestionResults cppFallbackRes(MAX_RESULTS);
+        fallbackDict.getSuggestions(&cppPinfo, &session, xs.data(), ys.data(), times.data(),
+                pids.data(), cps.data(), static_cast<int>(cps.size()), &emptyContext,
+                &suggestOpts, -1.0f, &cppFallbackRes);
+        bb_v2_get_runtime_dispatch_counts(&sc, &pc, &ec);
+        CHECK(sc == expectedSuggestDispatches,
+                "non-V2 fallback Dictionary::getSuggestions must NOT dispatch to V2 Rust engine");
+        const auto cppWords = drainCppResults(cppFallbackRes);
 
-        CHECK(!cppWords.empty() && !rustWords.empty(),
-                "non-empty results for '%s' (cpp=%zu, rust=%zu)",
-                tc.typed, cppWords.size(), rustWords.size());
+        CHECK(!cppWords.empty() && !liveWords.empty(),
+                "non-empty results for '%s' (cppFallback=%zu, liveRust=%zu)",
+                tc.typed, cppWords.size(), liveWords.size());
 
         bool cppHas = false;
         for (size_t i = 0; i < cppWords.size() && i < 5; ++i) {
             if (cppWords[i].first == tc.expectedInTop3) cppHas = true;
         }
-        bool rustHas = false;
-        for (size_t i = 0; i < rustWords.size() && i < 5; ++i) {
-            if (rustWords[i].first == tc.expectedInTop3) rustHas = true;
+        bool liveHas = false;
+        for (size_t i = 0; i < liveWords.size() && i < 5; ++i) {
+            if (liveWords[i].first == tc.expectedInTop3) liveHas = true;
         }
-        CHECK(cppHas, "C++ Suggest missing '%s' for input '%s' (top=%s)",
+        CHECK(cppHas, "C++ fallback Suggest missing '%s' for input '%s' (top=%s)",
                 tc.expectedInTop3, tc.typed, cppWords.empty() ? "-" : cppWords[0].first.c_str());
-        CHECK(rustHas, "Rust Suggest missing '%s' for input '%s' (top=%s)",
-                tc.expectedInTop3, tc.typed, rustWords.empty() ? "-" : rustWords[0].first.c_str());
+        CHECK(liveHas, "Live Rust Dictionary::getSuggestions missing '%s' for input '%s' (top=%s)",
+                tc.expectedInTop3, tc.typed, liveWords.empty() ? "-" : liveWords[0].first.c_str());
 
-        // Exact top-1 word and score parity between C++ Suggest and pure-Rust engine!
-        if (!cppWords.empty() && !rustWords.empty()) {
-            CHECK(cppWords[0].first == rustWords[0].first,
-                    "top-1 word mismatch for '%s': cpp='%s' (%d) vs rust='%s' (%d)",
+        // Exact top-1 word and score parity between live Rust Dictionary and C++ fallback!
+        if (!cppWords.empty() && !liveWords.empty()) {
+            CHECK(cppWords[0].first == liveWords[0].first,
+                    "top-1 word mismatch for '%s': cppFallback='%s' (%d) vs liveRust='%s' (%d)",
                     tc.typed, cppWords[0].first.c_str(), cppWords[0].second,
-                    rustWords[0].first.c_str(), rustWords[0].second);
-            CHECK(std::abs(cppWords[0].second - rustWords[0].second) <= 1,
-                    "top-1 score mismatch for '%s': cpp=%d vs rust=%d",
-                    tc.typed, cppWords[0].second, rustWords[0].second);
+                    liveWords[0].first.c_str(), liveWords[0].second);
+            CHECK(std::abs(cppWords[0].second - liveWords[0].second) <= 1,
+                    "top-1 score mismatch for '%s': cppFallback=%d vs liveRust=%d",
+                    tc.typed, cppWords[0].second, liveWords[0].second);
         }
     }
 
-    // Next-word predictions after "terima"
+    // Hardware-keyboard / null touch coordinates live V2 dispatch check
+    {
+        const auto hwCps = asciiToCodePoints("selamat");
+        SuggestionResults hwRes(MAX_RESULTS);
+        liveDict.getSuggestions(&cppPinfo, &session, nullptr, nullptr, nullptr, nullptr,
+                const_cast<int *>(hwCps.data()), static_cast<int>(hwCps.size()), &emptyContext,
+                &suggestOpts, -1.0f, &hwRes);
+        ++expectedSuggestDispatches;
+        uint64_t sc = 0, pc = 0, ec = 0;
+        bb_v2_get_runtime_dispatch_counts(&sc, &pc, &ec);
+        CHECK(sc == expectedSuggestDispatches, "null-coords live dispatch incremented counter");
+        const auto hwWords = drainCppResults(hwRes);
+        CHECK(!hwWords.empty() && hwWords[0].first == "selamat",
+                "null-coords live suggest returned 'selamat'");
+    }
+
+    // Gesture-mode fallback check: IS_GESTURE=1 MUST bypass bb_v2_suggest_typing and stay on C++ mGestureSuggest
+    {
+        const int gestureOptsArr[5] = { 1, 0, 1, 0, 1000 };
+        SuggestOptions gestureOpts(gestureOptsArr, 5);
+        std::vector<int> cps, xs, ys;
+        qw.wordToTouch("selamat", cps, xs, ys);
+        std::vector<int> times(cps.size(), 0);
+        std::vector<int> pids(cps.size(), 0);
+        SuggestionResults gestureRes(MAX_RESULTS);
+        liveDict.getSuggestions(&cppPinfo, &session, xs.data(), ys.data(), times.data(),
+                pids.data(), cps.data(), static_cast<int>(cps.size()), &emptyContext,
+                &gestureOpts, -1.0f, &gestureRes);
+        uint64_t sc = 0, pc = 0, ec = 0;
+        bb_v2_get_runtime_dispatch_counts(&sc, &pc, &ec);
+        CHECK(sc == expectedSuggestDispatches,
+                "IS_GESTURE=1 must fall back to C++ mGestureSuggest (got %llu, expected %llu)",
+                static_cast<unsigned long long>(sc),
+                static_cast<unsigned long long>(expectedSuggestDispatches));
+    }
+
+    // Next-word predictions after "terima": live V2 Rust vs C++ fallback
     const auto terimaCps = asciiToCodePoints("terima");
     NgramContext terimaCtx(terimaCps.data(), static_cast<int>(terimaCps.size()), false);
-    SuggestionResults cppPreds(MAX_RESULTS);
-    dict.getPredictions(&terimaCtx, &cppPreds);
-    const auto cppPredWords = drainCppResults(cppPreds);
 
-    BbSuggestionResults *rustPreds = bb_v2_predict_next_words(
-            rawDict.data(), rawDict.size(), terimaCps.data(),
-            static_cast<int32_t>(terimaCps.size()), MAX_RESULTS);
-    const auto rustPredWords = drainRustResults(rustPreds);
-    bb_suggestion_results_destroy(rustPreds);
+    SuggestionResults livePreds(MAX_RESULTS);
+    liveDict.getPredictions(&terimaCtx, &livePreds);
+    uint64_t sc = 0, pc = 0, ec = 0;
+    bb_v2_get_runtime_dispatch_counts(&sc, &pc, &ec);
+    CHECK(pc == 1, "live Dictionary::getPredictions must dispatch to Rust (got %llu)",
+            static_cast<unsigned long long>(pc));
+    const auto livePredWords = drainCppResults(livePreds);
 
-    CHECK(!cppPredWords.empty() && cppPredWords.size() == rustPredWords.size(),
-            "prediction count parity for 'terima': cpp=%zu vs rust=%zu",
-            cppPredWords.size(), rustPredWords.size());
+    SuggestionResults cppFallbackPreds(MAX_RESULTS);
+    fallbackDict.getPredictions(&terimaCtx, &cppFallbackPreds);
+    bb_v2_get_runtime_dispatch_counts(&sc, &pc, &ec);
+    CHECK(pc == 1, "non-V2 fallback Dictionary::getPredictions must NOT dispatch to V2 Rust");
+    const auto cppPredWords = drainCppResults(cppFallbackPreds);
+
+    CHECK(!cppPredWords.empty() && cppPredWords.size() == livePredWords.size(),
+            "prediction count parity for 'terima': cppFallback=%zu vs liveRust=%zu",
+            cppPredWords.size(), livePredWords.size());
     bool cppHasKasih = false;
-    bool rustHasKasih = false;
-    for (size_t i = 0; i < cppPredWords.size() && i < rustPredWords.size(); ++i) {
+    bool liveHasKasih = false;
+    for (size_t i = 0; i < cppPredWords.size() && i < livePredWords.size(); ++i) {
         if (cppPredWords[i].first == "kasih") cppHasKasih = true;
-        if (rustPredWords[i].first == "kasih") rustHasKasih = true;
-        CHECK(cppPredWords[i].second == rustPredWords[i].second,
-                "prediction[%zu] score parity: cpp=%d (%s) vs rust=%d (%s)",
+        if (livePredWords[i].first == "kasih") liveHasKasih = true;
+        CHECK(cppPredWords[i].second == livePredWords[i].second,
+                "prediction[%zu] score parity: cppFallback=%d (%s) vs liveRust=%d (%s)",
                 i, cppPredWords[i].second, cppPredWords[i].first.c_str(),
-                rustPredWords[i].second, rustPredWords[i].first.c_str());
+                livePredWords[i].second, livePredWords[i].first.c_str());
     }
-    CHECK(cppHasKasih && rustHasKasih, "both predict 'kasih' after 'terima'");
+    CHECK(cppHasKasih && liveHasKasih, "both live Rust and C++ fallback predict 'kasih' after 'terima'");
 
-    // Max probability of exact matches parity
+    // Max probability of exact matches: live V2 Rust vs C++ fallback
     const auto upperSelamat = asciiToCodePoints("SELAMAT");
-    const int cppMaxProb = dict.getMaxProbabilityOfExactMatches(
+    const int liveMaxProb = liveDict.getMaxProbabilityOfExactMatches(
             CodePointArrayView(upperSelamat.data(), upperSelamat.size()));
-    const int rustMaxProb = bb_v2_max_probability_of_exact_matches(
-            rawDict.data(), rawDict.size(), upperSelamat.data(),
-            static_cast<int32_t>(upperSelamat.size()));
-    CHECK(cppMaxProb > 0 && cppMaxProb == rustMaxProb,
-            "max exact match prob parity for SELAMAT: cpp=%d vs rust=%d",
-            cppMaxProb, rustMaxProb);
+    bb_v2_get_runtime_dispatch_counts(&sc, &pc, &ec);
+    CHECK(ec == 1, "live Dictionary::getMaxProbabilityOfExactMatches must dispatch to Rust (got %llu)",
+            static_cast<unsigned long long>(ec));
 
-    bb_proximity_info_destroy(rustPinfo);
+    const int cppFallbackMaxProb = fallbackDict.getMaxProbabilityOfExactMatches(
+            CodePointArrayView(upperSelamat.data(), upperSelamat.size()));
+    bb_v2_get_runtime_dispatch_counts(&sc, &pc, &ec);
+    CHECK(ec == 1, "non-V2 fallback getMaxProbabilityOfExactMatches must NOT dispatch to V2 Rust");
+    CHECK(liveMaxProb > 0 && liveMaxProb == cppFallbackMaxProb,
+            "max exact match prob parity for SELAMAT: liveRust=%d vs cppFallback=%d",
+            liveMaxProb, cppFallbackMaxProb);
+
+    std::printf("  Verified live V2 Rust runtime dispatch counts: suggest=%llu, predict=%llu, exact_match=%llu\n",
+            static_cast<unsigned long long>(sc),
+            static_cast<unsigned long long>(pc),
+            static_cast<unsigned long long>(ec));
 }
 
 int main(int argc, char **argv) {

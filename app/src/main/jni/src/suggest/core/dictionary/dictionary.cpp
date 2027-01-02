@@ -18,16 +18,23 @@
 
 #include "suggest/core/dictionary/dictionary.h"
 
+#include <algorithm>
+#include <cstring>
+
+#include "biancaboard_rust_ffi.h"
 #include "defines.h"
 #include "dictionary/interface/dictionary_header_structure_policy.h"
 #include "dictionary/property/ngram_context.h"
 #include "suggest/core/dictionary/dictionary_utils.h"
+#include "suggest/core/layout/proximity_info.h"
 #include "suggest/core/result/suggestion_results.h"
 #include "suggest/core/session/dic_traverse_session.h"
 #include "suggest/core/suggest.h"
 #include "suggest/core/suggest_options.h"
 #include "suggest/policyimpl/gesture/gesture_suggest_policy_factory.h"
 #include "suggest/policyimpl/typing/typing_suggest_policy_factory.h"
+#include "utils/byte_array_view.h"
+#include "utils/char_utils.h"
 #include "utils/int_array_view.h"
 #ifndef BB_NO_JNI
 #include "utils/log_utils.h"
@@ -61,6 +68,33 @@ void Dictionary::getSuggestions(ProximityInfo *proximityInfo, DicTraverseSession
         const SuggestOptions *const suggestOptions, const float weightOfLangModelVsSpatialModel,
         SuggestionResults *const outSuggestionResults) const {
     TimeKeeper::setCurrentTime();
+    const ReadOnlyByteArrayView v2Buf =
+            mDictionaryStructureWithBufferPolicy->getReadOnlyV2DictBuffer();
+    if (!suggestOptions->isGesture() && v2Buf.data() && v2Buf.size() > 0 && proximityInfo
+            && proximityInfo->rustHandle() && outSuggestionResults) {
+        static_assert(sizeof(int) == sizeof(int32_t), "int must be 32-bit");
+        int32_t prevWordId = NOT_A_WORD_ID;
+        if (ngramContext) {
+            WordIdArray<MAX_PREV_WORD_COUNT_FOR_N_GRAM> prevWordIdArray;
+            const WordIdArrayView prevWordIds = ngramContext->getPrevWordIds(
+                    mDictionaryStructureWithBufferPolicy.get(), &prevWordIdArray,
+                    true /* tryLowerCaseSearch */);
+            if (!prevWordIds.empty()) {
+                prevWordId = static_cast<int32_t>(prevWordIds[0]);
+            }
+        }
+        BbSuggestionResults *const rustResults = bb_v2_suggest_typing(
+                v2Buf.data(), v2Buf.size(), proximityInfo->rustHandle(),
+                reinterpret_cast<const int32_t *>(inputCodePoints),
+                reinterpret_cast<const int32_t *>(xcoordinates),
+                reinterpret_cast<const int32_t *>(ycoordinates),
+                static_cast<int32_t>(inputSize), prevWordId,
+                weightOfLangModelVsSpatialModel, suggestOptions->blockOffensiveWords(),
+                suggestOptions->weightForLocale(),
+                static_cast<int32_t>(outSuggestionResults->getMaxSuggestionCount()));
+        outSuggestionResults->replaceRustResults(rustResults);
+        return;
+    }
     traverseSession->init(this, ngramContext, suggestOptions);
     const auto &suggest = suggestOptions->isGesture() ? mGestureSuggest : mTypingSuggest;
     suggest->getSuggestions(proximityInfo, traverseSession, xcoordinates,
@@ -102,6 +136,34 @@ void Dictionary::NgramListenerForPrediction::onVisitEntry(const int ngramProbabi
 void Dictionary::getPredictions(const NgramContext *const ngramContext,
         SuggestionResults *const outSuggestionResults) const {
     TimeKeeper::setCurrentTime();
+    const ReadOnlyByteArrayView v2Buf =
+            mDictionaryStructureWithBufferPolicy->getReadOnlyV2DictBuffer();
+    if (v2Buf.data() && v2Buf.size() > 0 && ngramContext && outSuggestionResults) {
+        static_assert(sizeof(int) == sizeof(int32_t), "int must be 32-bit");
+        int prevWordCodePoints[MAX_WORD_LENGTH];
+        int prevWordLen = 0;
+        if (ngramContext->getPrevWordCount() > 0) {
+            const CodePointArrayView prevWord = ngramContext->getNthPrevWordCodePoints(1 /* n */);
+            prevWordLen = std::min(static_cast<int>(prevWord.size()), MAX_WORD_LENGTH);
+            if (prevWordLen > 0) {
+                memmove(prevWordCodePoints, prevWord.data(), sizeof(int) * prevWordLen);
+            }
+            if (ngramContext->isNthPrevWordBeginningOfSentence(1 /* n */)) {
+                prevWordLen = CharUtils::attachBeginningOfSentenceMarker(
+                        prevWordCodePoints, prevWordLen, MAX_WORD_LENGTH);
+                if (prevWordLen < 0) {
+                    prevWordLen = 0;
+                }
+            }
+        }
+        BbSuggestionResults *const rustResults = bb_v2_predict_next_words(
+                v2Buf.data(), v2Buf.size(),
+                prevWordLen > 0 ? reinterpret_cast<const int32_t *>(prevWordCodePoints) : nullptr,
+                static_cast<int32_t>(prevWordLen),
+                static_cast<int32_t>(outSuggestionResults->getMaxSuggestionCount()));
+        outSuggestionResults->replaceRustResults(rustResults);
+        return;
+    }
     WordIdArray<MAX_PREV_WORD_COUNT_FOR_N_GRAM> prevWordIdArray;
     const WordIdArrayView prevWordIds = ngramContext->getPrevWordIds(
             mDictionaryStructureWithBufferPolicy.get(), &prevWordIdArray,
@@ -117,6 +179,15 @@ int Dictionary::getProbability(const CodePointArrayView codePoints) const {
 
 int Dictionary::getMaxProbabilityOfExactMatches(const CodePointArrayView codePoints) const {
     TimeKeeper::setCurrentTime();
+    const ReadOnlyByteArrayView v2Buf =
+            mDictionaryStructureWithBufferPolicy->getReadOnlyV2DictBuffer();
+    if (v2Buf.data() && v2Buf.size() > 0) {
+        static_assert(sizeof(int) == sizeof(int32_t), "int must be 32-bit");
+        return static_cast<int>(bb_v2_max_probability_of_exact_matches(
+                v2Buf.data(), v2Buf.size(),
+                reinterpret_cast<const int32_t *>(codePoints.data()),
+                static_cast<int32_t>(codePoints.size())));
+    }
     return DictionaryUtils::getMaxProbabilityOfExactMatches(
             mDictionaryStructureWithBufferPolicy.get(), codePoints);
 }

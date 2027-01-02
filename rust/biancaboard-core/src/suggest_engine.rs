@@ -7,13 +7,14 @@
 
 use std::cmp::Ordering;
 use std::collections::{BinaryHeap, HashMap};
+use std::sync::atomic::{AtomicU64, Ordering as AtomicOrdering};
 
 use crate::char_utils::{
     get_space_count, is_ascii_upper, is_intentional_omission_code_point, to_base_lower_case,
 };
 use crate::defines::{
     KEYCODE_SINGLE_QUOTE, KEYCODE_SPACE, MAX_RESULTS, MAX_VALUE_FOR_WEIGHTING, MAX_WORD_LENGTH,
-    NOT_AN_INDEX, NOT_A_PROBABILITY, NOT_A_WORD_ID,
+    NOT_AN_INDEX, NOT_A_COORDINATE, NOT_A_PROBABILITY, NOT_A_WORD_ID,
 };
 use crate::dict_reader::{V2DictReader, V2PtNode};
 use crate::probability_utils::compute_probability_for_bigram;
@@ -1538,6 +1539,34 @@ fn create_next_word_node(
 
 // ---------- Panic-free C ABI FFI ----------
 
+static RUNTIME_DISPATCH_SUGGEST_COUNT: AtomicU64 = AtomicU64::new(0);
+static RUNTIME_DISPATCH_PREDICT_COUNT: AtomicU64 = AtomicU64::new(0);
+static RUNTIME_DISPATCH_EXACT_MATCH_COUNT: AtomicU64 = AtomicU64::new(0);
+
+#[no_mangle]
+pub extern "C" fn bb_v2_reset_runtime_dispatch_counts() {
+    RUNTIME_DISPATCH_SUGGEST_COUNT.store(0, AtomicOrdering::Relaxed);
+    RUNTIME_DISPATCH_PREDICT_COUNT.store(0, AtomicOrdering::Relaxed);
+    RUNTIME_DISPATCH_EXACT_MATCH_COUNT.store(0, AtomicOrdering::Relaxed);
+}
+
+#[no_mangle]
+pub extern "C" fn bb_v2_get_runtime_dispatch_counts(
+    out_suggest: *mut u64,
+    out_predict: *mut u64,
+    out_exact_match: *mut u64,
+) {
+    if let Some(p) = unsafe { out_suggest.as_mut() } {
+        *p = RUNTIME_DISPATCH_SUGGEST_COUNT.load(AtomicOrdering::Relaxed);
+    }
+    if let Some(p) = unsafe { out_predict.as_mut() } {
+        *p = RUNTIME_DISPATCH_PREDICT_COUNT.load(AtomicOrdering::Relaxed);
+    }
+    if let Some(p) = unsafe { out_exact_match.as_mut() } {
+        *p = RUNTIME_DISPATCH_EXACT_MATCH_COUNT.load(AtomicOrdering::Relaxed);
+    }
+}
+
 #[no_mangle]
 #[allow(clippy::too_many_arguments)]
 pub extern "C" fn bb_v2_suggest_typing(
@@ -1554,6 +1583,7 @@ pub extern "C" fn bb_v2_suggest_typing(
     weight_for_locale: f32,
     max_results: i32,
 ) -> *mut BbSuggestionResults {
+    RUNTIME_DISPATCH_SUGGEST_COUNT.fetch_add(1, AtomicOrdering::Relaxed);
     let cap = max_results.max(0);
     if dict_bytes.is_null() || dict_len == 0 || input_size <= 0 || input_code_points.is_null() {
         return Box::into_raw(Box::new(BbSuggestionResults::new(cap)));
@@ -1565,15 +1595,19 @@ pub extern "C" fn bb_v2_suggest_typing(
     let Some(dict) = V2DictReader::from_bytes(bytes) else {
         return Box::into_raw(Box::new(BbSuggestionResults::new(cap)));
     };
-    let n = input_size as usize;
+    let n = (input_size as usize).min(MAX_WORD_LENGTH);
     let cps = unsafe { core::slice::from_raw_parts(input_code_points, n) };
+    let fallback_coords;
     let xs = if input_xs.is_null() {
-        &[][..]
+        fallback_coords = [NOT_A_COORDINATE; MAX_WORD_LENGTH];
+        &fallback_coords[..n]
     } else {
         unsafe { core::slice::from_raw_parts(input_xs, n) }
     };
+    let fallback_ys;
     let ys = if input_ys.is_null() {
-        &[][..]
+        fallback_ys = [NOT_A_COORDINATE; MAX_WORD_LENGTH];
+        &fallback_ys[..n]
     } else {
         unsafe { core::slice::from_raw_parts(input_ys, n) }
     };
@@ -1603,6 +1637,7 @@ pub extern "C" fn bb_v2_predict_next_words(
     prev_word_len: i32,
     max_results: i32,
 ) -> *mut BbSuggestionResults {
+    RUNTIME_DISPATCH_PREDICT_COUNT.fetch_add(1, AtomicOrdering::Relaxed);
     let cap = max_results.max(0);
     if dict_bytes.is_null() || dict_len == 0 || prev_word.is_null() || prev_word_len <= 0 {
         return Box::into_raw(Box::new(BbSuggestionResults::new(cap)));
@@ -1623,6 +1658,7 @@ pub extern "C" fn bb_v2_max_probability_of_exact_matches(
     word: *const i32,
     word_len: i32,
 ) -> i32 {
+    RUNTIME_DISPATCH_EXACT_MATCH_COUNT.fetch_add(1, AtomicOrdering::Relaxed);
     if dict_bytes.is_null() || dict_len == 0 || word.is_null() || word_len <= 0 {
         return NOT_A_PROBABILITY;
     }
@@ -1812,5 +1848,50 @@ mod tests {
         let id_upper: Vec<i32> = "SELAMAT".chars().map(|c| c as i32).collect();
         let p_exact = v2_max_probability_of_exact_matches(&dict, &id_upper);
         assert!(p_exact > 0, "expected positive exact match probability for SELAMAT");
+
+        // 9. FFI runtime dispatch counters + null coordinate safety
+        bb_v2_reset_runtime_dispatch_counts();
+        let (cps, _, _) = key_coords_for_word(&pinfo, "selamat");
+        let ffi_res = bb_v2_suggest_typing(
+            bytes.as_ptr(),
+            bytes.len(),
+            &pinfo as *const BbProximityInfo,
+            cps.as_ptr(),
+            core::ptr::null(),
+            core::ptr::null(),
+            cps.len() as i32,
+            NOT_A_WORD_ID,
+            -1.0,
+            true,
+            1.0,
+            MAX_RESULTS as i32,
+        );
+        assert!(!ffi_res.is_null());
+        let ffi_count = crate::suggest_policy::bb_suggestion_results_count(ffi_res);
+        assert!(ffi_count > 0, "expected suggestions even with null touch coordinates");
+        crate::suggest_policy::bb_suggestion_results_destroy(ffi_res);
+
+        let ffi_preds = bb_v2_predict_next_words(
+            bytes.as_ptr(),
+            bytes.len(),
+            terima_cps.as_ptr(),
+            terima_cps.len() as i32,
+            MAX_RESULTS as i32,
+        );
+        assert!(!ffi_preds.is_null());
+        assert!(crate::suggest_policy::bb_suggestion_results_count(ffi_preds) > 0);
+        crate::suggest_policy::bb_suggestion_results_destroy(ffi_preds);
+
+        let ffi_exact = bb_v2_max_probability_of_exact_matches(
+            bytes.as_ptr(),
+            bytes.len(),
+            id_upper.as_ptr(),
+            id_upper.len() as i32,
+        );
+        assert_eq!(ffi_exact, p_exact);
+
+        let (mut sc, mut pc, mut ec) = (0u64, 0u64, 0u64);
+        bb_v2_get_runtime_dispatch_counts(&mut sc, &mut pc, &mut ec);
+        assert_eq!((sc, pc, ec), (1, 1, 1));
     }
 }
