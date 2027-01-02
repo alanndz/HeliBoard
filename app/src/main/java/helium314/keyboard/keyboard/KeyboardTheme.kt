@@ -98,7 +98,7 @@ private constructor(val themeId: Int, @JvmField val mStyleId: Int) {
         private const val THEME_ID_ROUNDED_BASE_BORDER = 4
         private const val THEME_ID_WP_BASE = 5
         private const val THEME_ID_WP_BASE_BORDER = 6
-        private const val DEFAULT_THEME_ID = THEME_ID_LXX_BASE
+        private const val DEFAULT_THEME_ID = THEME_ID_WP_BASE_BORDER
 
         private val KEYBOARD_THEMES = arrayOf(
             KeyboardTheme(THEME_ID_HOLO_BASE, R.style.KeyboardTheme_HoloBase),
