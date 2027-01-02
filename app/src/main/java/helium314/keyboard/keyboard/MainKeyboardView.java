@@ -629,15 +629,17 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
     private void drawBb10SpacebarDetails(@NonNull final Key key, @NonNull final Canvas canvas) {
         final int w = key.getDrawWidth();
         final int h = key.getHeight();
-        final float seamInset = mColors.getHasKeyBorders() ? Math.min(2.5f * mBb10Density, Math.min(w, h) * 0.25f) : 0f;
-        final float innerW = w - 2f * seamInset;
-        final float innerH = h - 2f * seamInset;
+        final boolean bordered = mColors.getHasKeyBorders();
+        final float insetH = bordered ? Math.min(BB10_SEAM_INSET_DP * mBb10Density, w * 0.25f) : 0f;
+        final float insetBottom = bordered ? Math.min(BB10_SEAM_INSET_DP * mBb10Density, h * 0.25f) : 0f;
+        final float innerW = w - 2f * insetH;
+        final float innerH = h - insetBottom;
         // Flat crisp white horizontal bracket glyph (⎵) in authentic BB10 style
         final float bracketW = Math.min(innerW * 0.42f, 64f * mBb10Density);
         final float bracketH = Math.max(4.0f * mBb10Density, innerH * 0.13f);
         final float left = (w - bracketW) * 0.5f;
         final float right = left + bracketW;
-        final float bottom = seamInset + innerH * 0.72f;
+        final float bottom = innerH * 0.72f;
         final float top = bottom - bracketH;
         mBb10OverlayPaint.setStyle(Paint.Style.STROKE);
         mBb10OverlayPaint.setStrokeWidth(Math.max(2.0f, 2.0f * mBb10Density));
@@ -659,8 +661,8 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
             mBb10HideKeyboardIcon.setColorFilter(
                     key.isPressedOrLocked() ? Color.WHITE : BB10_DIM_ICON_COLOR, PorterDuff.Mode.SRC_IN);
             drawIcon(canvas, mBb10HideKeyboardIcon,
-                    Math.round(w - seamInset - size - pad),
-                    Math.round(seamInset + pad), size, size);
+                    Math.round(w - insetH - size - pad),
+                    pad, size, size);
         }
     }
 
@@ -672,11 +674,11 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
         if (mBb10MicIcon != null) {
             final int w = key.getDrawWidth();
             final int h = key.getHeight();
-            final float seamInset = mColors.getHasKeyBorders() ? Math.min(2.5f * mBb10Density, Math.min(w, h) * 0.25f) : 0f;
-            final float innerH = h - 2f * seamInset;
+            final float insetBottom = mColors.getHasKeyBorders() ? Math.min(BB10_SEAM_INSET_DP * mBb10Density, h * 0.25f) : 0f;
+            final float innerH = h - insetBottom;
             final int size = Math.round(Math.min(12.5f * mBb10Density, innerH * 0.30f));
             final int iconX = (w - size) / 2;
-            final int iconY = Math.round(seamInset + innerH * 0.12f);
+            final int iconY = Math.round(innerH * 0.12f);
             mBb10MicIcon.setColorFilter(
                     key.isPressedOrLocked() ? Color.WHITE : BB10_DIM_ICON_COLOR, PorterDuff.Mode.SRC_IN);
             drawIcon(canvas, mBb10MicIcon, iconX, iconY, size, size);
