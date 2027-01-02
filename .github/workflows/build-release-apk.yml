@@ -1,0 +1,118 @@
+name: Build release APK (main only)
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Optional GitHub Release tag (default: v4.3-beta2-wp.<run_number>)'
+        required: false
+        type: string
+        default: ''
+      publish_release:
+        description: 'Publish signed APK to GitHub Releases'
+        required: false
+        type: boolean
+        default: true
+      prerelease:
+        description: 'Mark GitHub Release as pre-release'
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Enforce main branch only
+        shell: bash
+        run: |
+          if [ "${GITHUB_REF}" != "refs/heads/main" ]; then
+            echo "::error::Release builds are only allowed from the main branch (got ${GITHUB_REF})."
+            exit 1
+          fi
+
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - uses: gradle/actions/setup-gradle@v3
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x gradlew
+
+      - name: Configure release version code, tag, and persistent keystore
+        shell: bash
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          INPUT_TAG: ${{ inputs.release_tag }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PASSWORD" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEY_PASSWORD" ]; then
+            echo "::error::All persistent CI keystore secrets (KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS, KEY_PASSWORD) are required for release builds."
+            exit 1
+          fi
+          echo "CI_VERSION_CODE=$((4301 + ${{ github.run_number }}))" >> "$GITHUB_ENV"
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/ci-release.p12"
+          echo "KEYSTORE_PATH=$RUNNER_TEMP/ci-release.p12" >> "$GITHUB_ENV"
+          RELEASE_TAG="${INPUT_TAG:-v4.3-beta2-wp.${GITHUB_RUN_NUMBER}}"
+          echo "RELEASE_TAG=${RELEASE_TAG}" >> "$GITHUB_ENV"
+          echo "Building release tag ${RELEASE_TAG} with persistent CI keystore."
+
+      - name: Build release APK with Gradle
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: ./gradlew assembleRelease --console=plain
+
+      - name: Remove temporary keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/ci-release.p12"
+
+      - name: Verify signed release APK
+        shell: bash
+        run: |
+          ls -lh app/build/outputs/apk/release/*.apk
+          APK_FILE=$(find app/build/outputs/apk/release -maxdepth 1 -name '*-release.apk' | head -n 1)
+          if [ -z "$APK_FILE" ]; then
+            echo "::error::No signed release APK (*-release.apk) found!"
+            exit 1
+          fi
+          echo "APK_FILE=${APK_FILE}" >> "$GITHUB_ENV"
+          sha256sum "$APK_FILE"
+
+      - name: Upload release APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: HeliBoard-release
+          path: app/build/outputs/apk/release/*-release.apk
+
+      - name: Publish GitHub Release
+        if: ${{ inputs.publish_release }}
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ env.RELEASE_TAG }}
+          name: WinKeyboard (HeliBoard WP) ${{ env.RELEASE_TAG }}
+          target_commitish: ${{ github.sha }}
+          prerelease: ${{ inputs.prerelease }}
+          generate_release_notes: true
+          files: app/build/outputs/apk/release/*-release.apk
+
+      - name: Archive reports for failed job
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-reports
+          path: '*/build/reports'
+        if: ${{ failure() }}

@@ -41,6 +41,9 @@ android {
             isShrinkResources = false
             isDebuggable = false
             isJniDebuggable = false
+            if (ciKeystoreFile != null) {
+                signingConfig = signingConfigs.getByName("ci")
+            }
         }
         create("nouserlib") { // same as release, but does not allow the user to provide a library
             isMinifyEnabled = true
