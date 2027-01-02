@@ -103,12 +103,14 @@ public class KeyboardView extends View {
             0xFF363636, 0xFF363636, 0x00363636, 0x00363636
     };
     private static final float[] BB10_TOP_BEVEL_STOPS = {0f, 0.04f, 0.14f, 1f};
-    private static final float BB10_DIVIDER_HEIGHT_DP = 5.5f;
+    private static final float BB10_DIVIDER_HEIGHT_DP = 5.25f;
+    private static final float BB10_DIVIDER_EDGE_DP = 1.0f;
     protected static final float BB10_SEAM_INSET_DP = 1.75f;
-    private static final int[] BB10_DIVIDER_GRADIENT = {
-            0xFF9E9C95, 0xFFDAD8D0, 0xFF72706A, 0xFF282724
+    private static final int BB10_DIVIDER_TOP_HIGHLIGHT = 0xFFDAD8D0;
+    private static final int[] BB10_DIVIDER_BODY_GRADIENT = {
+            0xFF8C8A84, 0xFF72706A
     };
-    private static final float[] BB10_DIVIDER_STOPS = {0.0f, 0.28f, 0.68f, 1.0f};
+    private static final int BB10_DIVIDER_BOTTOM_SHADOW = 0xFF282724;
     private static final int BB10_ACCENT = 0xFF00A8E8;
     private static final int BB10_CAT_LETTER = 0;
     private static final int BB10_CAT_SPACEBAR = 1;
@@ -298,43 +300,61 @@ public class KeyboardView extends View {
         if (rows.isEmpty()) return;
 
         final int width = getWidth() > 0 ? getWidth() : keyboard.mOccupiedWidth + getPaddingLeft() + getPaddingRight();
-        // 4-stop vertical metallic divider (5.5dp total), flush against keys above and below
-        final int targetTotalPx = Math.max(2, Math.round(BB10_DIVIDER_HEIGHT_DP * mDensity));
+        // Flat boxed metallic slat (5.25dp total): ~1dp #DAD8D0 top line, flat #8C8A84->#72706A body, ~1dp #282724 bottom line
+        final int targetTotalPx = Math.max(3, Math.round(BB10_DIVIDER_HEIGHT_DP * mDensity));
         final List<int[]> bounds = new ArrayList<>(rows.size());
         for (final java.util.Map.Entry<Integer, Integer> e : rows.entrySet()) {
             bounds.add(new int[]{e.getKey(), e.getValue()});
         }
 
-        // Top metallic divider directly flush above the first row
+        // Top metallic divider above the first row (1.75dp seam above in mTopPadding, 1.75dp seam below via key insetV)
         final int firstTop = bounds.get(0)[0];
         if (firstTop > 0) {
             final int barTop = Math.max(getPaddingTop(), firstTop - targetTotalPx);
             drawSingleBb10Fret(canvas, width, barTop, firstTop);
         }
 
-        // Metallic divider directly flush between every consecutive pair of rows (none below the last row)
+        // Metallic divider centered between every consecutive pair of rows (1.75dp seam above & below via key insetV; none below last row)
         for (int i = 0; i < bounds.size() - 1; i++) {
             final int gapTop = bounds.get(i)[1];
             final int gapBottom = bounds.get(i + 1)[0];
             if (gapBottom <= gapTop) continue;
             final int gapH = gapBottom - gapTop;
-            if (gapH <= targetTotalPx + 2) {
-                drawSingleBb10Fret(canvas, width, gapTop, gapBottom);
-            } else {
-                final int barTop = gapTop + (gapH - targetTotalPx) / 2;
-                drawSingleBb10Fret(canvas, width, barTop, barTop + targetTotalPx);
-            }
+            final int barH = Math.min(targetTotalPx, gapH);
+            final int barTop = gapTop + (gapH - barH) / 2;
+            drawSingleBb10Fret(canvas, width, barTop, barTop + barH);
         }
     }
 
     private void drawSingleBb10Fret(@NonNull final Canvas canvas, final int width,
             final float barTop, final float barBottom) {
         if (barBottom <= barTop) return;
+        final float totalH = barBottom - barTop;
+        final float edgePx = Math.max(1f, Math.round(BB10_DIVIDER_EDGE_DP * mDensity));
+        final float topLineH = Math.min(edgePx, Math.max(1f, totalH * 0.25f));
+        final float bottomLineH = Math.min(edgePx, Math.max(1f, totalH * 0.25f));
+        final float bodyTop = barTop + topLineH;
+        final float bodyBottom = barBottom - bottomLineH;
+
         mBb10Paint.setStyle(Paint.Style.FILL);
-        mBb10Paint.setShader(getCachedBb10Gradient(BB10_SHADER_DIVIDER, barTop, barBottom,
-                BB10_DIVIDER_GRADIENT, BB10_DIVIDER_STOPS));
-        canvas.drawRect(0f, barTop, width, barBottom, mBb10Paint);
+        // 1. Crisp thin top highlight line (#DAD8D0, ~1dp)
         mBb10Paint.setShader(null);
+        mBb10Paint.setColor(BB10_DIVIDER_TOP_HIGHLIGHT);
+        canvas.drawRect(0f, barTop, width, bodyTop, mBb10Paint);
+
+        // 2. Flat matte grey body (#8C8A84 -> #72706A)
+        if (bodyBottom > bodyTop) {
+            mBb10Paint.setShader(getCachedBb10Gradient(BB10_SHADER_DIVIDER, bodyTop, bodyBottom,
+                    BB10_DIVIDER_BODY_GRADIENT, null));
+            canvas.drawRect(0f, bodyTop, width, bodyBottom, mBb10Paint);
+            mBb10Paint.setShader(null);
+        }
+
+        // 3. Crisp dark bottom shadow line (#282724, ~1dp)
+        if (barBottom > bodyBottom) {
+            mBb10Paint.setColor(BB10_DIVIDER_BOTTOM_SHADOW);
+            canvas.drawRect(0f, bodyBottom, width, barBottom, mBb10Paint);
+        }
     }
 
     private int adjustChannel(final int color, final float factor) {
@@ -594,13 +614,11 @@ public class KeyboardView extends View {
                 mBb10CachePaletteHash = paletteHash;
             }
 
-            // Pure black #000000 horizontal seam (1.75dp per side = 3.5dp between adjacent keys);
-            // vertically flush against metallic dividers above/below, with 1.75dp bottom seam on the last row
+            // Uniform 4-sided pure black #000000 seam (1.75dp per side = 3.5dp between adjacent horizontal keys,
+            // and 1.75dp separation between keys and the metallic row dividers above/below)
             final float seamInset = bordered ? BB10_SEAM_INSET_DP * mDensity : 0f;
             final float insetH = Math.min(seamInset, keyWidth * 0.25f);
-            final float insetTop = 0f;
-            final float insetBottom = (bordered && isBottomRowKey(key, keyboard))
-                    ? Math.min(seamInset, keyHeight * 0.25f) : 0f;
+            final float insetV = Math.min(seamInset, keyHeight * 0.25f);
             // Pill corner radius: 2.5dp using RectF + drawRoundRect/clipPath
             final float cornerRadius = bordered ? 2.5f * mDensity : 0f;
 
@@ -612,7 +630,7 @@ public class KeyboardView extends View {
                 canvas.drawRect(0f, 0f, keyWidth, keyHeight, mBb10Paint);
             }
 
-            mBb10KeyRect.set(insetH, insetTop, keyWidth - insetH, keyHeight - insetBottom);
+            mBb10KeyRect.set(insetH, insetV, keyWidth - insetH, keyHeight - insetV);
 
             mBb10Paint.setStyle(Paint.Style.FILL);
             if (key.isPressedOrLocked()) {
