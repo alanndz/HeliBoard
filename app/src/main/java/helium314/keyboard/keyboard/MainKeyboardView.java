@@ -637,7 +637,7 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
         final float bottom = h * 0.72f;
         final float top = bottom - bracketH;
         mBb10OverlayPaint.setStyle(Paint.Style.STROKE);
-        mBb10OverlayPaint.setStrokeWidth(Math.max(1.2f, 1.3f * mBb10Density));
+        mBb10OverlayPaint.setStrokeWidth(Math.max(2f, 2.2f * mBb10Density));
         mBb10OverlayPaint.setStrokeCap(Paint.Cap.SQUARE);
         mBb10OverlayPaint.setColor(key.isPressedOrLocked() ? BB10_ELECTRIC_BLUE : BB10_BRACKET_COLOR);
         canvas.drawLine(left, top, left, bottom, mBb10OverlayPaint);
