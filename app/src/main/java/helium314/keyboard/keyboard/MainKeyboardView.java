@@ -18,9 +18,9 @@ import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Paint.Align;
 import android.graphics.PorterDuff;
-import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
+import android.os.SystemClock;
 import android.util.AttributeSet;
 import android.view.ContextThemeWrapper;
 import android.view.LayoutInflater;
@@ -69,6 +69,7 @@ import helium314.keyboard.latin.utils.Log;
 import helium314.keyboard.latin.utils.TypefaceUtils;
 
 import java.util.ArrayList;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
 import java.util.WeakHashMap;
@@ -98,25 +99,55 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
     // The minimum x-scale to fit the language name on spacebar.
     private static final float MINIMUM_XSCALE_OF_LANGUAGE_NAME = 0.8f;
 
-    // BlackBerry 10 visual details (bracket spacebar, corner icons, floating electric-blue predictions)
+    // BlackBerry 10 visual details (bracket spacebar, corner icons, floating flick-up predictions)
     private static final int BB10_ELECTRIC_BLUE = 0xFF00A8E8;
     private static final int BB10_DIM_ICON_COLOR = 0xFF7A7A7A;
     private static final int BB10_BRACKET_COLOR = Color.WHITE;
-    private static final int BB10_PREDICTION_PILL_BG = 0xD9050505;
+    private static final int BB10_PREDICTION_TEXT_COLOR = Color.WHITE;
+    private static final int BB10_PREDICTION_HALO_COLOR = 0xCC000000;
     private static final int BB10_MAX_FLOATING_PREDICTIONS = 3;
+    private static final long BB10_FLY_ANIM_DURATION_MS = 280L;
     private static final class Bb10PredictionSlot {
         final String word;
+        final SuggestedWordInfo wordInfo;
+        final Key targetKey;
         final float centerX;
-        final float anchorTopY;
-        Bb10PredictionSlot(final String word, final float centerX, final float anchorTopY) {
+        final float dividerCenterY;
+        float drawnCenterX;
+        float drawnBaselineY;
+        float drawnHalfWidth;
+        Bb10PredictionSlot(final String word, final SuggestedWordInfo wordInfo, final Key targetKey,
+                final float centerX, final float dividerCenterY) {
+            this.word = word;
+            this.wordInfo = wordInfo;
+            this.targetKey = targetKey;
+            this.centerX = centerX;
+            this.dividerCenterY = dividerCenterY;
+            this.drawnCenterX = centerX;
+            this.drawnBaselineY = dividerCenterY;
+        }
+    }
+    private static final class Bb10FlyingPrediction {
+        final String word;
+        final float centerX;
+        final float startBaselineY;
+        final long startTimeMs;
+        Bb10FlyingPrediction(final String word, final float centerX, final float startBaselineY, final long startTimeMs) {
             this.word = word;
             this.centerX = centerX;
-            this.anchorTopY = anchorTopY;
+            this.startBaselineY = startBaselineY;
+            this.startTimeMs = startTimeMs;
         }
     }
     private final List<Bb10PredictionSlot> mBb10PredictionSlots = new ArrayList<>();
+    private final List<Bb10FlyingPrediction> mBb10FlyingPredictions = new ArrayList<>();
     private final Paint mBb10OverlayPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final RectF mBb10PillRect = new RectF();
+    @Nullable
+    private Bb10PredictionSlot mBb10FlickSlot;
+    private int mBb10FlickPointerId = MotionEvent.INVALID_POINTER_ID;
+    private float mBb10FlickDownX;
+    private float mBb10FlickDownY;
+    private boolean mBb10FlickCommitted;
     private Drawable mBb10HideKeyboardIcon;
     private Drawable mBb10MicIcon;
     private final float mBb10Density;
@@ -509,7 +540,128 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
     protected void onDetachedFromWindow() {
         super.onDetachedFromWindow();
         mBb10PredictionSlots.clear();
+        mBb10FlyingPredictions.clear();
+        resetBb10FlickState();
         mDrawingPreviewPlacerView.removeAllViews();
+    }
+
+    private void resetBb10FlickState() {
+        mBb10FlickSlot = null;
+        mBb10FlickPointerId = MotionEvent.INVALID_POINTER_ID;
+        mBb10FlickCommitted = false;
+    }
+
+    @Nullable
+    private Bb10PredictionSlot findBb10SlotForTouch(final float x, final float y) {
+        if (mBb10PredictionSlots.isEmpty()) return null;
+        final Key hitKey = mKeyDetector.detectHitKey((int) x, (int) y);
+        if (hitKey != null) {
+            for (final Bb10PredictionSlot slot : mBb10PredictionSlots) {
+                if (slot.targetKey == hitKey) {
+                    return slot;
+                }
+            }
+        }
+        final float padX = 6f * mBb10Density;
+        final float padY = 14f * mBb10Density;
+        for (final Bb10PredictionSlot slot : mBb10PredictionSlots) {
+            if (Math.abs(x - slot.drawnCenterX) <= Math.max(slot.drawnHalfWidth + padX, 24f * mBb10Density)
+                    && Math.abs(y - slot.dividerCenterY) <= padY) {
+                return slot;
+            }
+        }
+        return null;
+    }
+
+    private void commitBb10FlickSlot(@NonNull final Bb10PredictionSlot slot) {
+        dismissKeyPreviewWithoutDelay(slot.targetKey);
+        cancelAllOngoingEvents();
+
+        mBb10FlyingPredictions.add(new Bb10FlyingPrediction(
+                slot.word, slot.drawnCenterX, slot.drawnBaselineY, SystemClock.uptimeMillis()));
+        mBb10PredictionSlots.remove(slot);
+        postInvalidateOnAnimation();
+
+        mKeyboardActionListener.onPickSuggestion(slot.wordInfo);
+    }
+
+    private boolean handleBb10PredictionFlick(@NonNull final MotionEvent event) {
+        if (!isBb10Style() || isShowingPopupKeysPanel()) {
+            if (mBb10FlickSlot != null || mBb10FlickCommitted) {
+                resetBb10FlickState();
+            }
+            return false;
+        }
+        final int action = event.getActionMasked();
+        if (action == MotionEvent.ACTION_POINTER_DOWN) {
+            if (mBb10FlickCommitted) {
+                resetBb10FlickState();
+                return true;
+            }
+            resetBb10FlickState();
+            return false;
+        }
+        if (mBb10FlickCommitted) {
+            if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                resetBb10FlickState();
+            }
+            return true;
+        }
+        if (action == MotionEvent.ACTION_DOWN) {
+            resetBb10FlickState();
+            if (!mBb10PredictionSlots.isEmpty()) {
+                final Bb10PredictionSlot slot = findBb10SlotForTouch(event.getX(), event.getY());
+                if (slot != null) {
+                    mBb10FlickSlot = slot;
+                    mBb10FlickPointerId = event.getPointerId(0);
+                    mBb10FlickDownX = event.getX();
+                    mBb10FlickDownY = event.getY();
+                }
+            }
+            return false;
+        }
+        if (mBb10FlickSlot == null) {
+            return false;
+        }
+        final int pointerIndex = event.findPointerIndex(mBb10FlickPointerId);
+        if (pointerIndex < 0) {
+            resetBb10FlickState();
+            return false;
+        }
+        final float curX = event.getX(pointerIndex);
+        final float curY = event.getY(pointerIndex);
+        final float dy = mBb10FlickDownY - curY; // positive = swipe upward
+        final float dx = Math.abs(curX - mBb10FlickDownX);
+        final float flickThreshold = Math.max(18f * mBb10Density, mBb10FlickSlot.targetKey.getHeight() * 0.34f);
+
+        if (action == MotionEvent.ACTION_MOVE) {
+            if (dy >= flickThreshold && dy > dx * 1.15f) {
+                final Bb10PredictionSlot slot = mBb10FlickSlot;
+                mBb10FlickCommitted = true;
+                mBb10FlickSlot = null;
+                commitBb10FlickSlot(slot);
+                return true;
+            }
+            // Clearly horizontal movement (e.g. gesture typing): release flick tracking
+            if (dx > 16f * mBb10Density && dx > Math.max(0f, dy) * 1.4f) {
+                resetBb10FlickState();
+            }
+            return false;
+        }
+        if (action == MotionEvent.ACTION_UP) {
+            if (dy >= flickThreshold && dy > dx * 1.15f) {
+                final Bb10PredictionSlot slot = mBb10FlickSlot;
+                resetBb10FlickState();
+                commitBb10FlickSlot(slot);
+                return true;
+            }
+            resetBb10FlickState();
+            return false;
+        }
+        if (action == MotionEvent.ACTION_CANCEL) {
+            resetBb10FlickState();
+        }
+        return false;
     }
 
     public void setBb10Predictions(@Nullable final SuggestedWords suggestedWords) {
@@ -536,6 +688,9 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
                 ? typedInfo.getWord().toLowerCase(Locale.getDefault()) : "";
         final List<Key> usedKeys = new ArrayList<>();
         final float minSpacing = Math.max(keyboard.mMostCommonKeyWidth * 2.2f, 64f * mBb10Density);
+        final float dividerHalfH = (keyboard.mVerticalGap > 0
+                ? keyboard.mVerticalGap
+                : Math.round(5.25f * mBb10Density)) * 0.5f;
 
         for (final SuggestedWordInfo info : suggestedWords.getSuggestedWordInfoList()) {
             if (mBb10PredictionSlots.size() >= BB10_MAX_FLOATING_PREDICTIONS) break;
@@ -566,10 +721,10 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
             if (targetKey == null || usedKeys.contains(targetKey)) continue;
 
             final float centerX = targetKey.getDrawX() + getPaddingLeft() + targetKey.getDrawWidth() * 0.5f;
-            final float anchorY = targetKey.getY() + getPaddingTop();
+            final float dividerCenterY = (targetKey.getY() + getPaddingTop()) - dividerHalfH;
             boolean tooClose = false;
             for (final Bb10PredictionSlot existing : mBb10PredictionSlots) {
-                if (Math.abs(existing.anchorTopY - anchorY) < targetKey.getHeight() * 0.6f
+                if (Math.abs(existing.dividerCenterY - dividerCenterY) < targetKey.getHeight() * 0.6f
                         && Math.abs(existing.centerX - centerX) < minSpacing) {
                     tooClose = true;
                     break;
@@ -578,7 +733,7 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
             if (tooClose) continue;
 
             usedKeys.add(targetKey);
-            mBb10PredictionSlots.add(new Bb10PredictionSlot(candidate, centerX, anchorY));
+            mBb10PredictionSlots.add(new Bb10PredictionSlot(candidate, info, targetKey, centerX, dividerCenterY));
         }
         invalidate();
     }
@@ -586,43 +741,81 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
     @Override
     protected void onDraw(@NonNull final Canvas canvas) {
         super.onDraw(canvas);
-        if (isBb10Style() && !mBb10PredictionSlots.isEmpty()) {
+        if (isBb10Style() && (!mBb10PredictionSlots.isEmpty() || !mBb10FlyingPredictions.isEmpty())) {
             drawBb10FloatingPredictions(canvas);
         }
     }
 
+    private void drawBb10PredictionText(@NonNull final Canvas canvas, @NonNull final String word,
+            final float cx, final float baselineY, final int alpha) {
+        if (alpha <= 0) return;
+        // Subtle dark halo stroke so white text remains crisp over the silver metallic divider without a black box
+        mBb10OverlayPaint.setStyle(Paint.Style.STROKE);
+        mBb10OverlayPaint.setStrokeJoin(Paint.Join.ROUND);
+        mBb10OverlayPaint.setStrokeWidth(1.5f * mBb10Density);
+        mBb10OverlayPaint.setColor(BB10_PREDICTION_HALO_COLOR);
+        mBb10OverlayPaint.setAlpha((alpha * 204) / 255);
+        mBb10OverlayPaint.clearShadowLayer();
+        canvas.drawText(word, cx, baselineY, mBb10OverlayPaint);
+
+        // Crisp pure white (#FFFFFF) text in SourceSans3-Semibold.ttf
+        mBb10OverlayPaint.setStyle(Paint.Style.FILL);
+        mBb10OverlayPaint.setColor(BB10_PREDICTION_TEXT_COLOR);
+        mBb10OverlayPaint.setAlpha(alpha);
+        mBb10OverlayPaint.setShadowLayer(1.8f * mBb10Density, 0f, 0.6f * mBb10Density,
+                Color.argb((alpha * 210) / 255, 0, 0, 0));
+        canvas.drawText(word, cx, baselineY, mBb10OverlayPaint);
+        mBb10OverlayPaint.clearShadowLayer();
+        mBb10OverlayPaint.setAlpha(255);
+    }
+
     private void drawBb10FloatingPredictions(@NonNull final Canvas canvas) {
-        final float textSize = 11.5f * mBb10Density;
-        mBb10OverlayPaint.setTextSize(textSize);
+        final float baseTextSize = 12.5f * mBb10Density;
+        mBb10OverlayPaint.setTextSize(baseTextSize);
         mBb10OverlayPaint.setTextAlign(Align.CENTER);
         mBb10OverlayPaint.setTypeface(KeyboardTypeface.resolve("A", Typeface.DEFAULT_BOLD));
-        final float padH = 4.5f * mBb10Density;
-        final float padV = 1.5f * mBb10Density;
-        final float radius = 2.5f * mBb10Density;
         final float viewW = getWidth();
         final Paint.FontMetrics fm = mBb10OverlayPaint.getFontMetrics();
-        final float textH = fm.descent - fm.ascent;
+        final float marginX = 3f * mBb10Density;
+        final float minTopBaseline = -fm.ascent + 0.5f * mBb10Density;
 
         for (final Bb10PredictionSlot slot : mBb10PredictionSlots) {
-            final float textW = mBb10OverlayPaint.measureText(slot.word);
-            final float pillW = textW + padH * 2f;
+            final float halfW = mBb10OverlayPaint.measureText(slot.word) * 0.5f;
             float cx = slot.centerX;
-            if (viewW > pillW + 4f * mBb10Density) {
-                cx = Math.max(pillW * 0.5f + 2f * mBb10Density,
-                        Math.min(viewW - pillW * 0.5f - 2f * mBb10Density, cx));
+            if (viewW > (halfW + marginX) * 2f) {
+                cx = Math.max(halfW + marginX, Math.min(viewW - halfW - marginX, cx));
             }
-            final float pillTop = Math.max(0f, slot.anchorTopY + 1.5f * mBb10Density);
-            final float pillBottom = pillTop + textH + padV * 2f;
-            mBb10PillRect.set(cx - pillW * 0.5f, pillTop, cx + pillW * 0.5f, pillBottom);
+            // Centered vertically on the metallic divider directly above the target letter key
+            final float baselineY = Math.max(minTopBaseline,
+                    slot.dividerCenterY - (fm.ascent + fm.descent) * 0.5f);
+            slot.drawnCenterX = cx;
+            slot.drawnBaselineY = baselineY;
+            slot.drawnHalfWidth = halfW;
+            drawBb10PredictionText(canvas, slot.word, cx, baselineY, 255);
+        }
 
-            mBb10OverlayPaint.setStyle(Paint.Style.FILL);
-            mBb10OverlayPaint.setColor(BB10_PREDICTION_PILL_BG);
-            canvas.drawRoundRect(mBb10PillRect, radius, radius, mBb10OverlayPaint);
-
-            mBb10OverlayPaint.setColor(BB10_ELECTRIC_BLUE);
-            mBb10OverlayPaint.setShadowLayer(2f * mBb10Density, 0f, 0.5f * mBb10Density, 0xCC000000);
-            canvas.drawText(slot.word, cx, pillTop + padV - fm.ascent, mBb10OverlayPaint);
-            mBb10OverlayPaint.clearShadowLayer();
+        if (!mBb10FlyingPredictions.isEmpty()) {
+            final long now = SystemClock.uptimeMillis();
+            final float flyDistance = 44f * mBb10Density;
+            final Iterator<Bb10FlyingPrediction> it = mBb10FlyingPredictions.iterator();
+            while (it.hasNext()) {
+                final Bb10FlyingPrediction anim = it.next();
+                final float progress = (now - anim.startTimeMs) / (float) BB10_FLY_ANIM_DURATION_MS;
+                if (progress >= 1f) {
+                    it.remove();
+                    continue;
+                }
+                final float inv = 1f - Math.max(0f, progress);
+                final float eased = 1f - inv * inv * inv;
+                final int alpha = Math.max(0, Math.min(255, Math.round(255f * (1f - eased))));
+                final float animY = anim.startBaselineY - eased * flyDistance;
+                mBb10OverlayPaint.setTextSize(baseTextSize * (1f + 0.14f * eased));
+                drawBb10PredictionText(canvas, anim.word, anim.centerX, animY, alpha);
+            }
+            mBb10OverlayPaint.setTextSize(baseTextSize);
+            if (!mBb10FlyingPredictions.isEmpty()) {
+                postInvalidateOnAnimation();
+            }
         }
     }
 
@@ -793,6 +986,9 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
         if (getKeyboard() == null) {
             return false;
         }
+        if (handleBb10PredictionFlick(event)) {
+            return true;
+        }
         if (mNonDistinctMultitouchHelper != null) {
             if (event.getPointerCount() > 1 && mTimerHandler.isInKeyRepeat()) {
                 // Key repeating timer will be canceled if 2 or popup keys are in action.
@@ -830,6 +1026,8 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
 
     public void closing() {
         cancelAllOngoingEvents();
+        resetBb10FlickState();
+        mBb10FlyingPredictions.clear();
         mPopupKeysKeyboardCache.clear();
     }
 

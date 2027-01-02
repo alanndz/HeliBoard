@@ -1322,10 +1322,11 @@ public class LatinIME extends InputMethodService implements
                 || suggestedWords instanceof PunctuationSuggestions
                 || suggestedWords.getInputStyle() == InputStyle.APPLICATION_SPECIFIED;
 
-        if (currentSettingsValues.mSuggestionsEnabled
-                || currentSettingsValues.mInputAttributes.mApplicationSpecifiedCompletionOn
-                // We should clear the contextual strip if there is no suggestion from dictionaries.
-                || noSuggestionsFromDictionaries) {
+        if (currentSettingsValues.mToolbarMode != ToolbarMode.TOOLBAR_KEYS
+                && (currentSettingsValues.mSuggestionsEnabled
+                        || currentSettingsValues.mInputAttributes.mApplicationSpecifiedCompletionOn
+                        // We should clear the contextual strip if there is no suggestion from dictionaries.
+                        || noSuggestionsFromDictionaries)) {
             mSuggestionStripView.setSuggestions(suggestedWords,
                     mRichImm.getCurrentSubtype().isRtlSubtype());
             // Auto hide the toolbar if dictionary suggestions are available
@@ -1354,7 +1355,7 @@ public class LatinIME extends InputMethodService implements
 
     @Override
     public void showSuggestionStrip() {
-        if (hasSuggestionStripView()) {
+        if (hasSuggestionStripView() && mSettings.getCurrent().mToolbarMode != ToolbarMode.TOOLBAR_KEYS) {
             mSuggestionStripView.setToolbarVisibility(false);
         }
     }

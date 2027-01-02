@@ -44,6 +44,7 @@ import helium314.keyboard.latin.utils.previewDark
 import androidx.core.content.edit
 import helium314.keyboard.latin.settings.Settings
 import helium314.keyboard.latin.utils.FoldableUtils
+import helium314.keyboard.latin.utils.ToolbarMode
 import helium314.keyboard.settings.dialogs.ThreeButtonAlertDialog
 
 @Composable
@@ -121,6 +122,11 @@ fun createAppearanceSettings(context: Context) = listOf(
                     prefs.edit { remove(Settings.PREF_THEME_COLORS) }
                 if (prefs.getString(Settings.PREF_THEME_COLORS_NIGHT, Defaults.PREF_THEME_COLORS_NIGHT) == KeyboardTheme.THEME_HOLO_WHITE)
                     prefs.edit { remove(Settings.PREF_THEME_COLORS_NIGHT) }
+            }
+            if (it == KeyboardTheme.STYLE_BLACKBERRY_10) {
+                prefs.edit { putString(Settings.PREF_TOOLBAR_MODE, ToolbarMode.TOOLBAR_KEYS.name) }
+            } else {
+                prefs.edit { putString(Settings.PREF_TOOLBAR_MODE, ToolbarMode.EXPANDABLE.name) }
             }
             KeyboardIconsSet.needsReload = true // only relevant for Settings.PREF_CUSTOM_ICON_NAMES
             KeyboardSwitcher.getInstance().setThemeNeedsReload()

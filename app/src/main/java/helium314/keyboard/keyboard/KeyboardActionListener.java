@@ -15,6 +15,7 @@ import helium314.keyboard.event.HapticEvent;
 import helium314.keyboard.keyboard.internal.LayoutDirective;
 import helium314.keyboard.latin.common.Constants;
 import helium314.keyboard.latin.common.InputPointers;
+import helium314.keyboard.latin.suggestions.SuggestedWordInfo;
 import helium314.keyboard.latin.utils.RecapitalizeMode;
 
 public interface KeyboardActionListener {
@@ -124,6 +125,7 @@ public interface KeyboardActionListener {
     void onMoveDeletePointer(int steps);
     void onUpWithDeletePointerActive();
     void resetMetaState();
+    void onPickSuggestion(SuggestedWordInfo suggestionInfo);
 
     KeyboardActionListener EMPTY_LISTENER = new Adapter();
 
@@ -183,5 +185,7 @@ public interface KeyboardActionListener {
         public void onUpWithDeletePointerActive() {}
         @Override
         public void resetMetaState() {}
+        @Override
+        public void onPickSuggestion(SuggestedWordInfo suggestionInfo) {}
     }
 }
