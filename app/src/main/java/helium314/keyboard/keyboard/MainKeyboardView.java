@@ -98,10 +98,8 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
     // The minimum x-scale to fit the language name on spacebar.
     private static final float MINIMUM_XSCALE_OF_LANGUAGE_NAME = 0.8f;
 
-    // BlackBerry 10 visual details (bracket spacebar, corner icons, floating electric-blue predictions)
+    // BlackBerry 10 visual details (floating electric-blue predictions & corner icons)
     private static final int BB10_ELECTRIC_BLUE = 0xFF00A8E8;
-    private static final int BB10_DIM_ICON_COLOR = 0xFF7A7A7A;
-    private static final int BB10_BRACKET_COLOR = 0xFFB8B8B8;
     private static final int BB10_PREDICTION_PILL_BG = 0xD9050505;
     private static final int BB10_MAX_FLOATING_PREDICTIONS = 3;
     private static final class Bb10PredictionSlot {
@@ -628,24 +626,7 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
 
     private void drawBb10SpacebarDetails(@NonNull final Key key, @NonNull final Canvas canvas) {
         final int w = key.getDrawWidth();
-        final int h = key.getHeight();
-        // Flat horizontal bracket icon (|________|) in authentic BB10 style
-        final float bracketW = Math.min(w * 0.42f, 68f * mBb10Density);
-        final float bracketH = Math.max(3.5f * mBb10Density, h * 0.11f);
-        final float left = (w - bracketW) * 0.5f;
-        final float right = left + bracketW;
-        final float bottom = h * 0.72f;
-        final float top = bottom - bracketH;
-        mBb10OverlayPaint.setStyle(Paint.Style.STROKE);
-        mBb10OverlayPaint.setStrokeWidth(Math.max(2f, 2.2f * mBb10Density));
-        mBb10OverlayPaint.setStrokeCap(Paint.Cap.SQUARE);
-        mBb10OverlayPaint.setColor(key.isPressedOrLocked() ? BB10_ELECTRIC_BLUE : BB10_BRACKET_COLOR);
-        canvas.drawLine(left, top, left, bottom, mBb10OverlayPaint);
-        canvas.drawLine(left, bottom, right, bottom, mBb10OverlayPaint);
-        canvas.drawLine(right, top, right, bottom, mBb10OverlayPaint);
-        mBb10OverlayPaint.setStyle(Paint.Style.FILL);
-
-        // Small dim grey dismiss-keyboard icon in the top-right corner of the spacebar
+        // Only the dismiss-keyboard icon in the top-right corner of the spacebar (no extra label/bracket)
         if (mBb10HideKeyboardIcon == null) {
             final Drawable d = ContextCompat.getDrawable(getContext(), R.drawable.ic_hide_keyboard_bb10);
             if (d != null) mBb10HideKeyboardIcon = d.mutate();
@@ -654,7 +635,7 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
             final int size = Math.round(12f * mBb10Density);
             final int pad = Math.round(4f * mBb10Density);
             mBb10HideKeyboardIcon.setColorFilter(
-                    key.isPressedOrLocked() ? Color.WHITE : BB10_DIM_ICON_COLOR, PorterDuff.Mode.SRC_IN);
+                    key.isPressedOrLocked() ? BB10_ELECTRIC_BLUE : Color.WHITE, PorterDuff.Mode.SRC_IN);
             drawIcon(canvas, mBb10HideKeyboardIcon, w - size - pad, pad, size, size);
         }
     }
@@ -671,7 +652,7 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
             final int iconX = (w - size) / 2;
             final int iconY = Math.round(h * 0.12f);
             mBb10MicIcon.setColorFilter(
-                    key.isPressedOrLocked() ? Color.WHITE : BB10_DIM_ICON_COLOR, PorterDuff.Mode.SRC_IN);
+                    key.isPressedOrLocked() ? BB10_ELECTRIC_BLUE : Color.WHITE, PorterDuff.Mode.SRC_IN);
             drawIcon(canvas, mBb10MicIcon, iconX, iconY, size, size);
         }
     }

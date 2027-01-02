@@ -248,19 +248,19 @@ public class KeyboardParams {
             mHorizontalGap = (int) (mRelativeHorizontalGap * width);
             mVerticalGap = (int) (mRelativeVerticalGap * height);
 
-            // BlackBerry 10: consistent dp metallic rail (3.5dp) + 1dp #000000 top/bottom borders (5.5dp total),
-            // while row heights stay proportional percentages of the remaining keyboard height across all aspect ratios.
+            // BlackBerry 10: consistent dp bright silver row divider (~2.7dp line + 1.5dp black margin top/bottom = ~5.7dp slot),
+            // applied above top row, between rows, and below bottom row; row heights stay proportional percentages.
             if (attr == null && mId != null && height > 0
                     && !mId.getElement().isEmojiLayout() && !mId.getElement().isBottomRow()
                     && sv.mColors != null && KeyboardTheme.STYLE_BLACKBERRY_10.equals(sv.mColors.getThemeStyle())) {
                 final float density = context.getResources().getDisplayMetrics().density;
-                final int railBorderPx = Math.max(1, Math.round(1.0f * density));
-                final int railBodyPx = Math.max(1, Math.round(3.5f * density));
-                final int bb10DividerPx = Math.min(railBodyPx + railBorderPx * 2, Math.max(1, height / 8));
+                final int railLinePx = Math.max(2, Math.round(2.7f * density));
+                final int railPadPx = Math.max(1, Math.round(1.5f * density));
+                final int bb10DividerPx = Math.min(railLinePx + railPadPx * 2, Math.max(1, height / 8));
                 mVerticalGap = bb10DividerPx;
                 mRelativeVerticalGap = (float) mVerticalGap / height;
                 mTopPadding = bb10DividerPx;
-                mBottomPadding = 0;
+                mBottomPadding = bb10DividerPx;
             }
 
             mBaseHeight = mOccupiedHeight - mTopPadding - mBottomPadding + mVerticalGap;
