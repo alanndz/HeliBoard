@@ -7,6 +7,7 @@ import helium314.keyboard.latin.utils.Log
 import helium314.keyboard.keyboard.Key
 import helium314.keyboard.keyboard.Key.KeyParams
 import helium314.keyboard.keyboard.KeyboardElement
+import helium314.keyboard.keyboard.KeyboardTheme
 import helium314.keyboard.keyboard.internal.KeyboardParams
 import helium314.keyboard.keyboard.internal.keyboard_parser.floris.KeyCode
 import helium314.keyboard.keyboard.internal.keyboard_parser.floris.KeyData
@@ -153,6 +154,7 @@ class KeyboardParser(private val params: KeyboardParams, private val context: Co
 
     /** interprets key width -1, adjusts row size to nicely fit on screen, adds spacers if necessary */
     private fun setReasonableWidths(bassKeyParams: List<List<KeyParams>>, functionalKeys: List<Pair<List<KeyParams>, List<KeyParams>>>): ArrayList<ArrayList<KeyParams>> {
+        val isBb10Dense = Settings.getValues().mColors.themeStyle == KeyboardTheme.STYLE_BLACKBERRY_10
         val keysInRows = ArrayList<ArrayList<KeyParams>>()
         // expand width = -1 keys and make sure rows fit on screen, insert spacers if necessary
         bassKeyParams.forEachIndexed { i, keys ->
@@ -178,11 +180,17 @@ class KeyboardParser(private val params: KeyboardParams, private val context: Co
             }
 
             // re-scale total width, or add spacers (or do nothing if totalWidth is near 1)
-            if (totalWidth < 0.9999f) { // add spacers
-                val spacerWidth = (1f - totalWidth) / 2
-                val paramsRow = ArrayList<KeyParams>(functionalKeysLeft + KeyParams.newSpacer(params, spacerWidth) + keys +
-                        KeyParams.newSpacer(params, spacerWidth) + functionalKeysRight)
-                keysInRows.add(paramsRow)
+            if (totalWidth < 0.9999f) { // add spacers, or stretch edge-to-edge for BB10 dense layout
+                if (isBb10Dense && totalWidth > 0f && keys.isNotEmpty() && allKeys.none { it.isSpacer }) {
+                    val scaleFactor = 1f / totalWidth
+                    allKeys.forEach { it.mWidth *= scaleFactor }
+                    keysInRows.add(ArrayList(allKeys))
+                } else {
+                    val spacerWidth = (1f - totalWidth) / 2
+                    val paramsRow = ArrayList<KeyParams>(functionalKeysLeft + KeyParams.newSpacer(params, spacerWidth) + keys +
+                            KeyParams.newSpacer(params, spacerWidth) + functionalKeysRight)
+                    keysInRows.add(paramsRow)
+                }
             } else {
                 if (totalWidth > 1.0001f) { // re-scale total width
                     val normalKeysWith = keys.sumOf { it.mWidth }
@@ -199,7 +207,7 @@ class KeyboardParser(private val params: KeyboardParams, private val context: Co
         // adjust last normal row key widths to be aligned with row above, assuming a reasonably close-to-default alpha / symbol layout
         // like in original layouts, e.g. for nordic and swiss layouts
         val element = params.mId.element
-        if (!element.takesFunctionalKeys || bassKeyParams.size < 3 || bassKeyParams.last().isNotEmpty())
+        if (isBb10Dense || !element.takesFunctionalKeys || bassKeyParams.size < 3 || bassKeyParams.last().isNotEmpty())
             return keysInRows
         val lastNormalRow = bassKeyParams[bassKeyParams.lastIndex - 1]
         val rowAboveLast = bassKeyParams[bassKeyParams.lastIndex - 2]
