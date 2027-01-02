@@ -12,7 +12,7 @@ android {
     val ciKeystoreFile = System.getenv("KEYSTORE_PATH")?.takeIf { it.isNotBlank() }?.let { File(it) }?.takeIf { it.exists() }
 
     defaultConfig {
-        applicationId = "helium314.keyboard"
+        applicationId = "dev.aln.biancaboard"
         minSdk = 21
         targetSdk = 37
         versionCode = System.getenv("CI_VERSION_CODE")?.toIntOrNull() ?: 4301
@@ -85,7 +85,7 @@ android {
             }
             variant.outputs.forEach { output ->
                 if (output is com.android.build.api.variant.impl.VariantOutputImpl) {
-                    output.outputFileName = "HeliBoard_${defaultConfig.versionName}-${variant.buildType}.apk"
+                    output.outputFileName = "BiancaBoard_${defaultConfig.versionName}-${variant.buildType}.apk"
                 }
             }
         }

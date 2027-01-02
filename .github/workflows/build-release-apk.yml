@@ -96,7 +96,7 @@ jobs:
       - name: Upload release APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: HeliBoard-release
+          name: BiancaBoard-release
           path: app/build/outputs/apk/release/*-release.apk
 
       - name: Publish GitHub Release
@@ -104,7 +104,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ env.RELEASE_TAG }}
-          name: WinKeyboard (HeliBoard WP) ${{ env.RELEASE_TAG }}
+          name: BiancaBoard ${{ env.RELEASE_TAG }}
           target_commitish: ${{ github.sha }}
           prerelease: ${{ inputs.prerelease }}
           generate_release_notes: true
