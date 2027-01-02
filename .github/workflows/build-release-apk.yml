@@ -50,6 +50,59 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
+      - name: Set up Rust toolchain for Android ABIs
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,i686-linux-android,x86_64-linux-android
+
+      - name: Cache Rust dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust/biancaboard-core -> target
+
+      - name: Install cargo-ndk
+        shell: bash
+        run: |
+          mkdir -p "$HOME/.cargo/bin"
+          TMP_NDK="$(mktemp -d)"
+          curl -fsSL "https://github.com/bbqsrc/cargo-ndk/releases/download/v4.1.2/cargo-ndk-x86_64-unknown-linux-musl-v4.1.2.tgz" \
+            | tar -xz -C "$TMP_NDK"
+          cp "$(find "$TMP_NDK" -name cargo-ndk -type f | head -n1)" "$HOME/.cargo/bin/cargo-ndk"
+          chmod +x "$HOME/.cargo/bin/cargo-ndk"
+          rm -rf "$TMP_NDK"
+          cargo ndk --version
+
+      - name: Resolve Android NDK 28
+        shell: bash
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          NDK_DIR="$SDK_ROOT/ndk/28.0.13004108"
+          if [ ! -d "$NDK_DIR" ]; then
+            echo "Installing Android NDK 28.0.13004108..."
+            SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+            if [ ! -x "$SDKMANAGER" ]; then
+              SDKMANAGER="$(command -v sdkmanager)"
+            fi
+            (yes || true) | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses >/dev/null || true
+            "$SDKMANAGER" --sdk_root="$SDK_ROOT" "ndk;28.0.13004108"
+          fi
+          test -d "$NDK_DIR"
+          echo "ANDROID_NDK_HOME=$NDK_DIR" >> "$GITHUB_ENV"
+          echo "Using ANDROID_NDK_HOME=$NDK_DIR"
+
+      - name: Build Rust core (libbiancaboard_core.so)
+        working-directory: rust/biancaboard-core
+        run: |
+          cargo ndk \
+            -t armeabi-v7a \
+            -t arm64-v8a \
+            -t x86 \
+            -t x86_64 \
+            --platform 21 \
+            -o ../../app/src/main/jniLibs \
+            build --release
+          ls -lh ../../app/src/main/jniLibs/*/*.so
+
       - name: Configure release version code, tag, and persistent keystore
         shell: bash
         env:

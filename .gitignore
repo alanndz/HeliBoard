@@ -11,7 +11,7 @@ app/release
 app/.cxx
 app/.attach_*
 app/src/main/jniLibs
-rust/winkb-core/target
+rust/biancaboard-core/target
 fastlane/Appfile
 tools/*.txt
 *.patch

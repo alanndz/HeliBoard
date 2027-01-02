@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Minimal zero-regex pure-Rust core for HeliBoard / WinKB clipboard privacy detection.
+//! Minimal zero-regex pure-Rust core for BiancaBoard clipboard privacy detection.
 //!
 //! Mirrors `helium314.keyboard.latin.utils.ClipboardPrivacyUtils` rule-for-rule while keeping
-//! the compiled Android `cdylib` (`libwinkb_core.so`) ultra-small and dependency-free on host.
+//! the compiled Android `cdylib` (`libbiancaboard_core.so`) ultra-small and dependency-free on host.
 
 #[cfg(target_os = "android")]
 use jni::{

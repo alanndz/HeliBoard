@@ -6,7 +6,7 @@ package helium314.keyboard.latin.utils
  * JWTs, PEM/SSH private key headers, and common API/bearer secret tokens) so previews can be
  * masked in the suggestion strip and excluded from quick-pinning.
  *
- * Delegates to the native Rust `winkb_core` library via [ClipboardPrivacyNative] when bundled,
+ * Delegates to the native Rust `biancaboard_core` library via [ClipboardPrivacyNative] when bundled,
  * falling back seamlessly to the pure-Kotlin rules when the native library is unavailable
  * (such as during JVM unit tests).
  */

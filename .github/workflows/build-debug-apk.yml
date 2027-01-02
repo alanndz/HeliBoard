@@ -30,7 +30,7 @@ jobs:
       - name: Cache Rust dependencies
         uses: Swatinem/rust-cache@v2
         with:
-          workspaces: rust/winkb-core -> target
+          workspaces: rust/biancaboard-core -> target
 
       - name: Install cargo-ndk
         shell: bash
@@ -62,8 +62,8 @@ jobs:
           echo "ANDROID_NDK_HOME=$NDK_DIR" >> "$GITHUB_ENV"
           echo "Using ANDROID_NDK_HOME=$NDK_DIR"
 
-      - name: Build Rust core (libwinkb_core.so)
-        working-directory: rust/winkb-core
+      - name: Build Rust core (libbiancaboard_core.so)
+        working-directory: rust/biancaboard-core
         run: |
           cargo ndk \
             -t armeabi-v7a \

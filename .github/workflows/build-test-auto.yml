@@ -30,10 +30,10 @@ jobs:
       - name: Cache Rust dependencies
         uses: Swatinem/rust-cache@v2
         with:
-          workspaces: rust/winkb-core -> target
+          workspaces: rust/biancaboard-core -> target
 
       - name: Run Rust unit tests
-        run: cargo test --manifest-path rust/winkb-core/Cargo.toml
+        run: cargo test --manifest-path rust/biancaboard-core/Cargo.toml
 
       - name: Set up JDK
         uses: actions/setup-java@v4

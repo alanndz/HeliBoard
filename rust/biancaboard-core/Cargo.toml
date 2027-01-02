@@ -1,12 +1,12 @@
 [package]
-name = "winkb_core"
+name = "biancaboard_core"
 version = "0.1.0"
 edition = "2021"
 license = "GPL-3.0-only"
-description = "Minimal pure-Rust core library for HeliBoard / WinKB"
+description = "Minimal pure-Rust core library for BiancaBoard"
 
 [lib]
-name = "winkb_core"
+name = "biancaboard_core"
 crate-type = ["cdylib", "rlib"]
 
 [target.'cfg(target_os = "android")'.dependencies]

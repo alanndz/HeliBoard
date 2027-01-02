@@ -2,7 +2,7 @@
 package helium314.keyboard.latin.utils
 
 /**
- * Optional JNI bridge to the minimal pure-Rust core library (`libwinkb_core.so`).
+ * Optional JNI bridge to the minimal pure-Rust core library (`libbiancaboard_core.so`).
  *
  * Returns `null` when the native library is absent (e.g., JVM unit tests or non-Android hosts)
  * so [ClipboardPrivacyUtils] seamlessly falls back to its pure-Kotlin implementation.
@@ -10,7 +10,7 @@ package helium314.keyboard.latin.utils
 object ClipboardPrivacyNative {
     private val isLoaded: Boolean by lazy {
         try {
-            System.loadLibrary("winkb_core")
+            System.loadLibrary("biancaboard_core")
             true
         } catch (_: UnsatisfiedLinkError) {
             false
