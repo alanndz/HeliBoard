@@ -9,7 +9,9 @@ pub mod char_utils;
 pub mod defines;
 pub mod edit_distance;
 pub mod forgetting_curve;
+pub mod geometry;
 pub mod probability_utils;
+pub mod proximity;
 
 #[cfg(target_os = "android")]
 use jni::{

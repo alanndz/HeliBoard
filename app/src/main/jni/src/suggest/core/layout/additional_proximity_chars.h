@@ -17,9 +17,9 @@
 #ifndef LATINIME_ADDITIONAL_PROXIMITY_CHARS_H
 #define LATINIME_ADDITIONAL_PROXIMITY_CHARS_H
 
-#include <cstring>
 #include <vector>
 
+#include "biancaboard_rust_ffi.h"
 #include "defines.h"
 
 namespace latinime {
@@ -27,71 +27,26 @@ namespace latinime {
 class AdditionalProximityChars {
  private:
     DISALLOW_IMPLICIT_CONSTRUCTORS(AdditionalProximityChars);
-    static const int LOCALE_EN_US_SIZE = 2;
-    static const int LOCALE_EN_US[LOCALE_EN_US_SIZE];
-    static const int EN_US_ADDITIONAL_A_SIZE = 4;
-    static const int EN_US_ADDITIONAL_A[];
-    static const int EN_US_ADDITIONAL_E_SIZE = 4;
-    static const int EN_US_ADDITIONAL_E[];
-    static const int EN_US_ADDITIONAL_I_SIZE = 4;
-    static const int EN_US_ADDITIONAL_I[];
-    static const int EN_US_ADDITIONAL_O_SIZE = 4;
-    static const int EN_US_ADDITIONAL_O[];
-    static const int EN_US_ADDITIONAL_U_SIZE = 4;
-    static const int EN_US_ADDITIONAL_U[];
-
-    AK_FORCE_INLINE static bool isEnLocale(const std::vector<int> *locale) {
-        const int NCHARS = NELEMS(LOCALE_EN_US);
-        if (locale->size() < NCHARS) {
-            return false;
-        }
-        for (int i = 0; i < NCHARS; ++i) {
-            if ((*locale)[i] != LOCALE_EN_US[i]) {
-                return false;
-            }
-        }
-        return true;
-    }
 
  public:
     static int getAdditionalCharsSize(const std::vector<int> *locale, const int c) {
-        if (!isEnLocale(locale)) {
+        if (!locale || locale->empty()) {
             return 0;
         }
-        switch (c) {
-        case 'a':
-            return EN_US_ADDITIONAL_A_SIZE;
-        case 'e':
-            return EN_US_ADDITIONAL_E_SIZE;
-        case 'i':
-            return EN_US_ADDITIONAL_I_SIZE;
-        case 'o':
-            return EN_US_ADDITIONAL_O_SIZE;
-        case 'u':
-            return EN_US_ADDITIONAL_U_SIZE;
-        default:
-            return 0;
-        }
+        static_assert(sizeof(int) == sizeof(int32_t), "int must be 32-bit");
+        return static_cast<int>(bb_additional_proximity_chars_size(
+                reinterpret_cast<const int32_t *>(locale->data()),
+                static_cast<int32_t>(locale->size()), static_cast<int32_t>(c)));
     }
 
     static const int *getAdditionalChars(const std::vector<int> *locale, const int c) {
-        if (!isEnLocale(locale)) {
-            return 0;
+        if (!locale || locale->empty()) {
+            return nullptr;
         }
-        switch (c) {
-        case 'a':
-            return EN_US_ADDITIONAL_A;
-        case 'e':
-            return EN_US_ADDITIONAL_E;
-        case 'i':
-            return EN_US_ADDITIONAL_I;
-        case 'o':
-            return EN_US_ADDITIONAL_O;
-        case 'u':
-            return EN_US_ADDITIONAL_U;
-        default:
-            return 0;
-        }
+        static_assert(sizeof(int) == sizeof(int32_t), "int must be 32-bit");
+        return reinterpret_cast<const int *>(bb_additional_proximity_chars_ptr(
+                reinterpret_cast<const int32_t *>(locale->data()),
+                static_cast<int32_t>(locale->size()), static_cast<int32_t>(c)));
     }
 };
 } // namespace latinime

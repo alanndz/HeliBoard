@@ -61,6 +61,37 @@ def main() -> int:
         ])
         run_cmd([str(phase2_bin)])
 
+        # Phase 3 C++ <-> Rust FFI parity test (geometry + proximity layout engine)
+        phase3_bin = tmp / "phase3_parity_test"
+        phase3_sources = [
+            ROOT / "rust" / "host_ffi_tests" / "phase3_parity_test.cpp",
+            JNI_SRC / "utils" / "char_utils.cpp",
+            JNI_SRC / "suggest" / "core" / "layout" / "additional_proximity_chars.cpp",
+            JNI_SRC / "suggest" / "core" / "layout" / "proximity_info.cpp",
+            JNI_SRC / "suggest" / "core" / "layout" / "proximity_info_params.cpp",
+            JNI_SRC / "suggest" / "core" / "layout" / "proximity_info_state.cpp",
+            JNI_SRC / "suggest" / "core" / "layout" / "proximity_info_state_utils.cpp",
+        ]
+        run_cmd([
+            "g++",
+            "-std=c++17",
+            "-O2",
+            "-DBB_NO_JNI",
+            "-Wall",
+            "-Wextra",
+            "-Wno-unused-parameter",
+            "-Wno-unused-function",
+            f"-I{JNI_SRC}",
+            *[str(s) for s in phase3_sources],
+            str(RUST_LIB),
+            "-lpthread",
+            "-ldl",
+            "-lm",
+            "-o",
+            str(phase3_bin),
+        ])
+        run_cmd([str(phase3_bin)])
+
     return 0
 
 

@@ -17,8 +17,7 @@
 #ifndef LATINIME_NORMAL_DISTRIBUTION_2D_H
 #define LATINIME_NORMAL_DISTRIBUTION_2D_H
 
-#include <cmath>
-
+#include "biancaboard_rust_ffi.h"
 #include "defines.h"
 #include "suggest/core/layout/geometry_utils.h"
 #include "suggest/core/layout/normal_distribution.h"
@@ -31,29 +30,20 @@ class NormalDistribution2D {
  public:
     NormalDistribution2D(const float uX, const float sigmaX, const float uY, const float sigmaY,
             const float theta)
-            : mXDistribution(0.0f, sigmaX), mYDistribution(0.0f, sigmaY), mUX(uX), mUY(uY),
-              mSinTheta(sinf(theta)), mCosTheta(cosf(theta)) {}
+            : mUX(uX), mSigmaX(sigmaX), mUY(uY), mSigmaY(sigmaY), mTheta(theta) {}
 
     float getProbabilityDensity(const float x, const float y) const {
-        // Shift
-        const float shiftedX = x - mUX;
-        const float shiftedY = y - mUY;
-        // Rotate
-        const float rotatedShiftedX = mCosTheta * shiftedX + mSinTheta * shiftedY;
-        const float rotatedShiftedY = -mSinTheta * shiftedX + mCosTheta * shiftedY;
-        return mXDistribution.getProbabilityDensity(rotatedShiftedX)
-                * mYDistribution.getProbabilityDensity(rotatedShiftedY);
+        return bb_normal_dist_2d_pdf(mUX, mSigmaX, mUY, mSigmaY, mTheta, x, y);
     }
 
  private:
     DISALLOW_IMPLICIT_CONSTRUCTORS(NormalDistribution2D);
 
-    const NormalDistribution mXDistribution;
-    const NormalDistribution mYDistribution;
     const float mUX;
+    const float mSigmaX;
     const float mUY;
-    const float mSinTheta;
-    const float mCosTheta;
+    const float mSigmaY;
+    const float mTheta;
 };
 } // namespace latinime
 #endif // LATINIME_NORMAL_DISTRIBUTION_2D_H

@@ -17,17 +17,20 @@
 #ifndef LATINIME_PROXIMITY_INFO_H
 #define LATINIME_PROXIMITY_INFO_H
 
-#include <unordered_map>
 #include <vector>
 
+#include "biancaboard_rust_ffi.h"
 #include "defines.h"
+#ifndef BB_NO_JNI
 #include "jni.h"
+#endif
 #include "suggest/core/layout/proximity_info_utils.h"
 
 namespace latinime {
 
 class ProximityInfo {
  public:
+#ifndef BB_NO_JNI
     ProximityInfo(JNIEnv *env, const int keyboardWidth, const int keyboardHeight,
             const int gridWidth, const int gridHeight,
             const int mostCommonKeyWidth, const int mostCommonKeyHeight,
@@ -35,20 +38,39 @@ class ProximityInfo {
             const jintArray keyYCoordinates, const jintArray keyWidths, const jintArray keyHeights,
             const jintArray keyCharCodes, const jfloatArray sweetSpotCenterXs,
             const jfloatArray sweetSpotCenterYs, const jfloatArray sweetSpotRadii);
+#endif
+    ProximityInfo(const int keyboardWidth, const int keyboardHeight,
+            const int gridWidth, const int gridHeight,
+            const int mostCommonKeyWidth, const int mostCommonKeyHeight,
+            const int *proximityChars, const int proximityCharsLength, const int keyCount,
+            const int *keyXCoordinates, const int *keyYCoordinates,
+            const int *keyWidths, const int *keyHeights, const int *keyCharCodes,
+            const float *sweetSpotCenterXs, const float *sweetSpotCenterYs,
+            const float *sweetSpotRadii);
     ~ProximityInfo();
+
+    const BbProximityInfo *rustHandle() const { return mRustHandle; }
+
     bool hasSpaceProximity(const int x, const int y) const;
     float getNormalizedSquaredDistanceFromCenterFloatG(
             const int keyId, const int x, const int y, const bool isGeometric) const;
     int getCodePointOf(const int keyIndex) const;
     int getOriginalCodePointOf(const int keyIndex) const;
     bool hasSweetSpotData(const int keyIndex) const {
-        // When there are no calibration data for a key,
-        // the radius of the key is assigned to zero.
-        return mSweetSpotRadii[keyIndex] > 0.0f;
+        return bb_proximity_info_has_sweet_spot_data(mRustHandle, static_cast<int32_t>(keyIndex));
     }
-    float getSweetSpotRadiiAt(int keyIndex) const { return mSweetSpotRadii[keyIndex]; }
-    float getSweetSpotCenterXAt(int keyIndex) const { return mSweetSpotCenterXs[keyIndex]; }
-    float getSweetSpotCenterYAt(int keyIndex) const { return mSweetSpotCenterYs[keyIndex]; }
+    float getSweetSpotRadiiAt(int keyIndex) const {
+        return bb_proximity_info_get_sweet_spot_radii_at(
+                mRustHandle, static_cast<int32_t>(keyIndex));
+    }
+    float getSweetSpotCenterXAt(int keyIndex) const {
+        return bb_proximity_info_get_sweet_spot_center_x_at(
+                mRustHandle, static_cast<int32_t>(keyIndex));
+    }
+    float getSweetSpotCenterYAt(int keyIndex) const {
+        return bb_proximity_info_get_sweet_spot_center_y_at(
+                mRustHandle, static_cast<int32_t>(keyIndex));
+    }
     bool hasTouchPositionCorrectionData() const { return HAS_TOUCH_POSITION_CORRECTION_DATA; }
     int getMostCommonKeyWidth() const { return MOST_COMMON_KEY_WIDTH; }
     int getMostCommonKeyWidthSquare() const { return MOST_COMMON_KEY_WIDTH_SQUARE; }
@@ -73,14 +95,23 @@ class ProximityInfo {
     AK_FORCE_INLINE void initializeProximities(const int *const inputCodes,
             const int *const inputXCoordinates, const int *const inputYCoordinates,
             const int inputSize, int *allInputCodes, const std::vector<int> *locale) const {
-        ProximityInfoUtils::initializeProximities(inputCodes, inputXCoordinates, inputYCoordinates,
-                inputSize, mKeyXCoordinates, mKeyYCoordinates, mKeyWidths, mKeyHeights,
-                mProximityCharsArray, CELL_HEIGHT, CELL_WIDTH, GRID_WIDTH, MOST_COMMON_KEY_WIDTH,
-                KEY_COUNT, locale, &mLowerCodePointToKeyMap, allInputCodes);
+        static_assert(sizeof(int) == sizeof(int32_t), "int must be 32-bit");
+        const int32_t *locPtr = (locale && !locale->empty())
+                ? reinterpret_cast<const int32_t *>(locale->data()) : nullptr;
+        const int32_t locLen = locale ? static_cast<int32_t>(locale->size()) : 0;
+        bb_proximity_info_initialize_proximities(
+                mRustHandle,
+                reinterpret_cast<const int32_t *>(inputCodes),
+                reinterpret_cast<const int32_t *>(inputXCoordinates),
+                reinterpret_cast<const int32_t *>(inputYCoordinates),
+                static_cast<int32_t>(inputSize),
+                reinterpret_cast<int32_t *>(allInputCodes),
+                locPtr, locLen);
     }
 
     AK_FORCE_INLINE int getKeyIndexOf(const int c) const {
-        return ProximityInfoUtils::getKeyIndexOf(KEY_COUNT, c, &mLowerCodePointToKeyMap);
+        return static_cast<int>(
+                bb_proximity_info_get_key_index_of(mRustHandle, static_cast<int32_t>(c)));
     }
 
     AK_FORCE_INLINE bool isCodePointOnKeyboard(const int codePoint) const {
@@ -89,8 +120,6 @@ class ProximityInfo {
 
  private:
     DISALLOW_IMPLICIT_CONSTRUCTORS(ProximityInfo);
-
-    void initializeG();
 
     const int GRID_WIDTH;
     const int GRID_HEIGHT;
@@ -104,23 +133,7 @@ class ProximityInfo {
     const int KEYBOARD_HEIGHT;
     const float KEYBOARD_HYPOTENUSE;
     const bool HAS_TOUCH_POSITION_CORRECTION_DATA;
-    int *mProximityCharsArray;
-    int mKeyXCoordinates[MAX_KEY_COUNT_IN_A_KEYBOARD];
-    int mKeyYCoordinates[MAX_KEY_COUNT_IN_A_KEYBOARD];
-    int mKeyWidths[MAX_KEY_COUNT_IN_A_KEYBOARD];
-    int mKeyHeights[MAX_KEY_COUNT_IN_A_KEYBOARD];
-    int mKeyCodePoints[MAX_KEY_COUNT_IN_A_KEYBOARD];
-    float mSweetSpotCenterXs[MAX_KEY_COUNT_IN_A_KEYBOARD];
-    float mSweetSpotCenterYs[MAX_KEY_COUNT_IN_A_KEYBOARD];
-    // Sweet spots for geometric input. Note that we have extra sweet spots only for Y coordinates.
-    float mSweetSpotCenterYsG[MAX_KEY_COUNT_IN_A_KEYBOARD];
-    float mSweetSpotRadii[MAX_KEY_COUNT_IN_A_KEYBOARD];
-    std::unordered_map<int, int> mLowerCodePointToKeyMap;
-    int mKeyIndexToOriginalCodePoint[MAX_KEY_COUNT_IN_A_KEYBOARD];
-    int mKeyIndexToLowerCodePointG[MAX_KEY_COUNT_IN_A_KEYBOARD];
-    int mCenterXsG[MAX_KEY_COUNT_IN_A_KEYBOARD];
-    int mCenterYsG[MAX_KEY_COUNT_IN_A_KEYBOARD];
-    int mKeyKeyDistancesG[MAX_KEY_COUNT_IN_A_KEYBOARD][MAX_KEY_COUNT_IN_A_KEYBOARD];
+    BbProximityInfo *mRustHandle;
 };
 } // namespace latinime
 #endif // LATINIME_PROXIMITY_INFO_H

@@ -32,7 +32,7 @@ LOCAL_CFLAGS += -Wall -Wextra -Weffc++ -Wformat=2 -Wcast-qual -Wcast-align \
     -Woverloaded-virtual -Wsign-promo -Wno-system-headers
 
 # To suppress compiler warnings for unused variables/functions used for debug features etc.
-LOCAL_CFLAGS += -Wno-unused-parameter -Wno-unused-function -w
+LOCAL_CFLAGS += -Wno-unused-parameter -Wno-unused-function -w -ffunction-sections -fdata-sections
 
 # HACK: -mstackrealign is required for x86 builds running on pre-KitKat devices to avoid crashes
 # with SSE instructions.
@@ -101,7 +101,7 @@ LOCAL_NDK_STL_VARIANT := c++_static
 LOCAL_LDFLAGS += -ldl
 
 # Avoid issues with reproducible builds, see https://gitlab.com/fdroid/rfp/-/issues/2662
-LOCAL_LDFLAGS += -Wl,--build-id=none
+LOCAL_LDFLAGS += -Wl,--build-id=none -Wl,--gc-sections -Wl,--exclude-libs,libbiancaboard_core.a -Wl,--strip-all
 
 include $(BUILD_SHARED_LIBRARY)
 #################### Clean up the tmp vars
