@@ -237,23 +237,23 @@ public class KeyboardView extends View {
             return BB10_CAT_LETTER;
         }
         if (key.hasActionKeyBackground()
+                || code == KeyCode.SHIFT
+                || code == KeyCode.CAPS_LOCK
+                || code == KeyCode.DELETE
+                || code == KeyCode.DELETE_WORD
                 || code == KeyCode.SYMBOL_ALPHA
                 || code == KeyCode.SYMBOL
                 || code == KeyCode.ALPHA
-                || code == KeyCode.LANGUAGE_SWITCH
-                || code == KeyCode.EMOJI
-                || code == KeyCode.VOICE_INPUT
                 || code == KeyCode.SHIFT_ENTER
                 || code == KeyCode.ACTION_NEXT
                 || code == KeyCode.ACTION_PREVIOUS
                 || code == Constants.CODE_ENTER) {
-            return BB10_CAT_BOTTOM_MOD;
-        }
-        if (code == KeyCode.SHIFT
-                || code == KeyCode.CAPS_LOCK
-                || code == KeyCode.DELETE
-                || code == KeyCode.DELETE_WORD) {
             return BB10_CAT_FUNC;
+        }
+        if (code == KeyCode.LANGUAGE_SWITCH
+                || code == KeyCode.EMOJI
+                || code == KeyCode.VOICE_INPUT) {
+            return BB10_CAT_BOTTOM_MOD;
         }
         return key.hasFunctionalBackground() ? BB10_CAT_FUNC : BB10_CAT_LETTER;
     }

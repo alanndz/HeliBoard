@@ -49,9 +49,9 @@ object KeyboardTypeface {
                 Typeface.createFromAsset(context.assets, WP_DEFAULT_FONT_ASSET)
             }.getOrNull()
             KeyboardTheme.STYLE_BLACKBERRY_10 -> runCatching {
-                Typeface.createFromAsset(context.assets, BB10_BOLD_FONT_ASSET)
-            }.getOrNull() ?: runCatching {
                 Typeface.createFromAsset(context.assets, BB10_SEMIBOLD_FONT_ASSET)
+            }.getOrNull() ?: runCatching {
+                Typeface.createFromAsset(context.assets, BB10_BOLD_FONT_ASSET)
             }.getOrNull()
             else -> null
         }
