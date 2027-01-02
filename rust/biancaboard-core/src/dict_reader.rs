@@ -366,8 +366,7 @@ fn read_bool_from_map(attrs: &BTreeMap<Vec<i32>, Vec<i32>>, key: &str, default_v
 
 fn read_ngram_counts_from_map(attrs: &BTreeMap<Vec<i32>, Vec<i32>>) -> [i32; 4] {
     let mut counts = [0i32; 4];
-    // Matches AllNgramTypes::ASCENDING = { Unigram, Bigram, Trigram }
-    for i in 0..3 {
+    for i in 0..4 {
         counts[i] = read_int_from_map(attrs, NGRAM_COUNT_KEYS[i], 0);
     }
     counts
@@ -375,8 +374,7 @@ fn read_ngram_counts_from_map(attrs: &BTreeMap<Vec<i32>, Vec<i32>>) -> [i32; 4] 
 
 fn read_max_ngram_counts_from_map(attrs: &BTreeMap<Vec<i32>, Vec<i32>>) -> [i32; 4] {
     let mut counts = [0i32; 4];
-    // Matches AllNgramTypes::ASCENDING = { Unigram, Bigram, Trigram }
-    for i in 0..3 {
+    for i in 0..4 {
         counts[i] = read_int_from_map(attrs, MAX_NGRAM_COUNT_KEYS[i], DEFAULT_MAX_NGRAM_COUNTS[i]);
     }
     counts

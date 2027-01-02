@@ -4202,6 +4202,7 @@ mod tests {
 
     #[test]
     fn ver4_lifecycle_unigrams_ngrams_shortcuts_flush_reopen_and_gc() {
+        let _guard = crate::os_utils::TEST_TIME_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         TimeKeeper::start_test_mode_with_force_current_time(1_700_000_000);
         let dir = temp_dict_dir("lifecycle");
 
@@ -4341,6 +4342,7 @@ mod tests {
 
     #[test]
     fn ver4_decaying_dict_personalization_and_gc_expiration() {
+        let _guard = crate::os_utils::TEST_TIME_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let t0 = 1_700_000_000;
         TimeKeeper::start_test_mode_with_force_current_time(t0);
         let dir = temp_dict_dir("decaying");

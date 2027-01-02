@@ -9,6 +9,7 @@ pub mod char_utils;
 pub mod defines;
 pub mod dict_reader;
 pub mod dict_utils;
+pub mod dictionary;
 pub mod edit_distance;
 pub mod forgetting_curve;
 pub mod geometry;
@@ -17,6 +18,7 @@ pub mod probability_utils;
 pub mod proximity;
 pub mod suggest_engine;
 pub mod suggest_policy;
+pub mod v402_dict;
 pub mod ver4_dict;
 
 #[cfg(target_os = "android")]

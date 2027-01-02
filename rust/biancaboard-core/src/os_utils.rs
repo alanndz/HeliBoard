@@ -360,11 +360,15 @@ impl MmappedBuffer {
 }
 
 #[cfg(test)]
+pub static TEST_TIME_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
     fn time_keeper_test_mode_round_trip() {
+        let _guard = TEST_TIME_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         TimeKeeper::start_test_mode_with_force_current_time(1_700_000_000);
         TimeKeeper::set_current_time();
         assert_eq!(TimeKeeper::peek_current_time(), 1_700_000_000);

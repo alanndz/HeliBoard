@@ -311,6 +311,58 @@ def main() -> int:
         ])
         run_cmd([str(phase6_bin), str(tmp)])
 
+        # Phase 7 C++ <-> Rust FFI parity test (live Ver4 suggest/predict + v402->v403 migration)
+        phase7_bin = tmp / "phase7_parity_test"
+        phase7_extra = [
+            JNI_SRC / "suggest" / "core" / "dicnode" / "dic_nodes_cache.cpp",
+            JNI_SRC / "suggest" / "core" / "dictionary" / "dictionary.cpp",
+            JNI_SRC / "suggest" / "core" / "dictionary" / "dictionary_utils.cpp",
+            JNI_SRC / "suggest" / "core" / "dictionary" / "digraph_utils.cpp",
+            JNI_SRC / "suggest" / "core" / "layout" / "additional_proximity_chars.cpp",
+            JNI_SRC / "suggest" / "core" / "layout" / "proximity_info.cpp",
+            JNI_SRC / "suggest" / "core" / "layout" / "proximity_info_params.cpp",
+            JNI_SRC / "suggest" / "core" / "layout" / "proximity_info_state.cpp",
+            JNI_SRC / "suggest" / "core" / "layout" / "proximity_info_state_utils.cpp",
+            JNI_SRC / "suggest" / "core" / "policy" / "weighting.cpp",
+            JNI_SRC / "suggest" / "core" / "result" / "suggestion_results.cpp",
+            JNI_SRC / "suggest" / "core" / "result" / "suggestions_output_utils.cpp",
+            JNI_SRC / "suggest" / "core" / "session" / "dic_traverse_session.cpp",
+            JNI_SRC / "suggest" / "core" / "suggest.cpp",
+            JNI_SRC / "suggest" / "policyimpl" / "gesture" / "gesture_suggest_policy_factory.cpp",
+            JNI_SRC / "suggest" / "policyimpl" / "typing" / "scoring_params.cpp",
+            JNI_SRC / "suggest" / "policyimpl" / "typing" / "typing_scoring.cpp",
+            JNI_SRC / "suggest" / "policyimpl" / "typing" / "typing_suggest_policy.cpp",
+            JNI_SRC / "suggest" / "policyimpl" / "typing" / "typing_traversal.cpp",
+            JNI_SRC / "suggest" / "policyimpl" / "typing" / "typing_weighting.cpp",
+        ]
+        phase7_sources = [
+            ROOT / "rust" / "host_ffi_tests" / "phase7_parity_test.cpp",
+            *phase6_sources[1:],
+            *phase7_extra,
+        ]
+        run_cmd([
+            "g++",
+            "-std=c++17",
+            "-O2",
+            "-ffunction-sections",
+            "-fdata-sections",
+            "-DBB_NO_JNI",
+            "-Wall",
+            "-Wextra",
+            "-Wno-unused-parameter",
+            "-Wno-unused-function",
+            f"-I{JNI_SRC}",
+            *[str(s) for s in phase7_sources],
+            str(RUST_LIB),
+            "-Wl,--gc-sections",
+            "-lpthread",
+            "-ldl",
+            "-lm",
+            "-o",
+            str(phase7_bin),
+        ])
+        run_cmd([str(phase7_bin), str(tmp)])
+
     return 0
 
 
