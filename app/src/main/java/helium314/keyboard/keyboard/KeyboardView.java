@@ -18,6 +18,7 @@ import android.graphics.Color;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.Paint.Align;
+import android.graphics.Path;
 import android.graphics.PorterDuff;
 import android.graphics.Rect;
 import android.graphics.RectF;
@@ -48,6 +49,7 @@ import helium314.keyboard.latin.utils.ColorUtilKt;
 import helium314.keyboard.latin.utils.TypefaceUtils;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
@@ -78,17 +80,21 @@ public class KeyboardView extends View {
     private static final int BB10_KEY_BASE_TOKEN = 0xFF232323;
     private static final int BB10_FUNC_BASE_TOKEN = 0xFF101010;
     private static final int[] BB10_KEY_GRADIENT = {
-            0xFF4A4A4A, 0xFF3C3C3C, 0xFF333333
+            0xFF2E2E2E, 0xFF282828, 0xFF262626, 0xFF252525, 0xFF242424
     };
-    private static final float[] BB10_KEY_STOPS = {0f, 0.50f, 1f};
-    private static final int[] BB10_KEY_TOP_BEVEL = {
-            0xFF5A5A5A, 0xFF5A5A5A, 0x005A5A5A, 0x005A5A5A
+    private static final float[] BB10_KEY_STOPS = {0f, 0.25f, 0.50f, 0.75f, 1f};
+    private static final int[] BB10_SPACEBAR_GRADIENT = {
+            0xFF353535, 0xFF2F2F2F, 0xFF2B2B2B
     };
-    private static final float[] BB10_TOP_BEVEL_STOPS = {0f, 0.04f, 0.14f, 1f};
-    private static final int[] BB10_KEY_BOTTOM_BEVEL = {
-            0x001A1A1A, 0x001A1A1A, 0xFF1A1A1A, 0xFF1A1A1A
+    private static final float[] BB10_SPACEBAR_STOPS = {0f, 0.50f, 1f};
+    private static final int BB10_SPACEBAR_INNER_BORDER = 0xFF454545;
+    private static final int[] BB10_GLOBE_GRADIENT = {
+            0xFF1E1E1E, 0xFF181818, 0xFF141414
     };
-    private static final float[] BB10_BOTTOM_BEVEL_STOPS = {0f, 0.85f, 0.95f, 1f};
+    private static final int[] BB10_PERIOD_GRADIENT = {
+            0xFF242424, 0xFF1F1F1F, 0xFF1B1B1B
+    };
+    private static final float[] BB10_BOTTOM_MOD_STOPS = {0f, 0.50f, 1f};
     private static final int[] BB10_FUNC_GRADIENT = {
             0xFF191919, 0xFF101010, 0xFF090909, 0xFF040404
     };
@@ -96,12 +102,25 @@ public class KeyboardView extends View {
     private static final int[] BB10_FUNC_TOP_BEVEL = {
             0xFF363636, 0xFF363636, 0x00363636, 0x00363636
     };
-    private static final int BB10_DIVIDER_SILVER = 0xFFD0D0D0;
-    private static final int BB10_DIVIDER_HIGHLIGHT = 0xFFF0F0F0;
+    private static final float[] BB10_TOP_BEVEL_STOPS = {0f, 0.04f, 0.14f, 1f};
+    private static final int BB10_DIVIDER_SILVER = 0xFFE0E0E0;
+    private static final int BB10_DIVIDER_SHADOW = 0xFF202020;
     private static final int BB10_ACCENT = 0xFF00A8E8;
+    private static final int BB10_CAT_LETTER = 0;
+    private static final int BB10_CAT_SPACEBAR = 1;
+    private static final int BB10_CAT_GLOBE = 2;
+    private static final int BB10_CAT_PERIOD = 3;
+    private static final int BB10_CAT_FUNC = 4;
+    private static final int BB10_SHADER_PRESSED = 10;
+    private static final int BB10_SHADER_FUNC_BEVEL = 11;
+    private static final int BB10_SHADER_CUSTOM_KEY = 12;
+    private static final int BB10_SHADER_CUSTOM_FUNC = 13;
     private final Paint mBb10Paint = new Paint();
     private final RectF mBb10KeyRect = new RectF();
     private final RectF mBb10BevelRect = new RectF();
+    private final Path mBb10KeyPath = new Path();
+    private final HashMap<Long, LinearGradient> mBb10GradientCache = new HashMap<>();
+    private int mBb10CachePaletteHash = 0;
     private final float mDensity;
     protected final Colors mColors;
     private float mKeyScaleForText;
@@ -215,8 +234,11 @@ public class KeyboardView extends View {
                 || key.getCode() == Constants.CODE_ENTER;
     }
 
-    private boolean isBb10DarkFunctionKey(@NonNull final Key key) {
+    private int getBb10KeyCategory(@NonNull final Key key, @Nullable final Keyboard keyboard) {
         final int code = key.getCode();
+        if (key.getBackgroundType() == Key.BACKGROUND_TYPE_SPACEBAR || code == Constants.CODE_SPACE) {
+            return BB10_CAT_SPACEBAR;
+        }
         if (key.hasActionKeyBackground()
                 || code == KeyCode.SHIFT
                 || code == KeyCode.CAPS_LOCK
@@ -229,17 +251,32 @@ public class KeyboardView extends View {
                 || code == KeyCode.ACTION_NEXT
                 || code == KeyCode.ACTION_PREVIOUS
                 || code == Constants.CODE_ENTER) {
-            return true;
+            return BB10_CAT_FUNC;
         }
-        if (key.getBackgroundType() == Key.BACKGROUND_TYPE_SPACEBAR
-                || code == Constants.CODE_SPACE
-                || code == KeyCode.LANGUAGE_SWITCH
+        if (code == '.' && isBottomRowKey(key, keyboard)) {
+            return BB10_CAT_PERIOD;
+        }
+        if (code == KeyCode.LANGUAGE_SWITCH
                 || code == KeyCode.EMOJI
-                || code == ','
-                || code == '.') {
-            return false;
+                || code == KeyCode.VOICE_INPUT
+                || (code == ',' && isBottomRowKey(key, keyboard))) {
+            return BB10_CAT_GLOBE;
         }
-        return key.hasFunctionalBackground();
+        return key.hasFunctionalBackground() ? BB10_CAT_FUNC : BB10_CAT_LETTER;
+    }
+
+    @NonNull
+    private LinearGradient getCachedBb10Gradient(final int shaderKind, final float top, final float bottom,
+            @NonNull final int[] colors, @Nullable final float[] stops) {
+        final int topPx = Math.round(top) & 0xFFFF;
+        final int bottomPx = Math.round(bottom) & 0xFFFF;
+        final long cacheKey = (((long) shaderKind) << 32) | (((long) topPx) << 16) | bottomPx;
+        LinearGradient grad = mBb10GradientCache.get(cacheKey);
+        if (grad == null) {
+            grad = new LinearGradient(0f, top, 0f, bottom, colors, stops, Shader.TileMode.CLAMP);
+            mBb10GradientCache.put(cacheKey, grad);
+        }
+        return grad;
     }
 
     private void drawBb10Frets(@NonNull final Canvas canvas, @NonNull final Keyboard keyboard) {
@@ -256,56 +293,50 @@ public class KeyboardView extends View {
         if (rows.isEmpty()) return;
 
         final int width = getWidth() > 0 ? getWidth() : keyboard.mOccupiedWidth + getPaddingLeft() + getPaddingRight();
-        final int height = getHeight() > 0 ? getHeight() : keyboard.mOccupiedHeight + getPaddingTop() + getPaddingBottom();
-        // Bright silver metallic divider (~2.2dp total): thin #F0F0F0 top highlight + #D0D0D0 bright silver body
-        final int targetLinePx = Math.max(2, Math.round(2.2f * mDensity));
-        final int targetHighlightPx = Math.max(1, Math.round(0.8f * mDensity));
+        // Two-tone metallic divider (4.5dp total): 2.75dp #E0E0E0 top band + 1.75dp #202020 bottom shadow band
+        final int targetSilverPx = Math.max(2, Math.round(2.75f * mDensity));
+        final int targetShadowPx = Math.max(1, Math.round(1.75f * mDensity));
+        final int targetTotalPx = targetSilverPx + targetShadowPx;
         final List<int[]> bounds = new ArrayList<>(rows.size());
         for (final java.util.Map.Entry<Integer, Integer> e : rows.entrySet()) {
             bounds.add(new int[]{e.getKey(), e.getValue()});
         }
 
-        // Top bright silver divider above the first row
+        // Top metallic divider above the first row
         final int firstTop = bounds.get(0)[0];
         if (firstTop > 0) {
-            final int lineH = Math.min(targetLinePx, firstTop);
-            final int barTop = (firstTop - lineH) / 2;
-            drawSingleBb10Fret(canvas, width, barTop, barTop + lineH, targetHighlightPx);
+            final int barH = Math.min(targetTotalPx, firstTop);
+            final int barTop = (firstTop - barH) / 2;
+            drawSingleBb10Fret(canvas, width, barTop, barTop + barH, targetSilverPx);
         }
 
-        // Bright silver divider centered between every consecutive pair of rows
+        // Metallic divider centered between every consecutive pair of rows (none below the last row)
         for (int i = 0; i < bounds.size() - 1; i++) {
             final int gapTop = bounds.get(i)[1];
             final int gapBottom = bounds.get(i + 1)[0];
             if (gapBottom <= gapTop) continue;
             final int gapH = gapBottom - gapTop;
-            final int lineH = Math.min(targetLinePx, gapH);
-            final int barTop = gapTop + (gapH - lineH) / 2;
-            drawSingleBb10Fret(canvas, width, barTop, barTop + lineH, targetHighlightPx);
-        }
-
-        // Bottom bright silver divider below the last row
-        final int lastBottom = bounds.get(bounds.size() - 1)[1];
-        if (height > lastBottom) {
-            final int bottomSpace = height - lastBottom;
-            final int lineH = Math.min(targetLinePx, bottomSpace);
-            final int barTop = lastBottom + (bottomSpace - lineH) / 2;
-            drawSingleBb10Fret(canvas, width, barTop, barTop + lineH, targetHighlightPx);
+            final int barH = Math.min(targetTotalPx, gapH);
+            final int barTop = gapTop + (gapH - barH) / 2;
+            drawSingleBb10Fret(canvas, width, barTop, barTop + barH, targetSilverPx);
         }
     }
 
     private void drawSingleBb10Fret(@NonNull final Canvas canvas, final int width,
-            final float barTop, final float barBottom, final float targetHighlightPx) {
+            final float barTop, final float barBottom, final float targetSilverPx) {
         if (barBottom <= barTop) return;
         mBb10Paint.setStyle(Paint.Style.FILL);
         mBb10Paint.setShader(null);
-        // Bright silver body (#D0D0D0)
+        final float totalH = barBottom - barTop;
+        final float silverH = Math.min(targetSilverPx, Math.max(1f, totalH * 0.61f));
+        // Top metallic silver band (#E0E0E0)
         mBb10Paint.setColor(BB10_DIVIDER_SILVER);
-        canvas.drawRect(0f, barTop, width, barBottom, mBb10Paint);
-        // Thin metallic top highlight (#F0F0F0)
-        final float highlightH = Math.min(targetHighlightPx, Math.max(1f, (barBottom - barTop) * 0.4f));
-        mBb10Paint.setColor(BB10_DIVIDER_HIGHLIGHT);
-        canvas.drawRect(0f, barTop, width, barTop + highlightH, mBb10Paint);
+        canvas.drawRect(0f, barTop, width, barTop + silverH, mBb10Paint);
+        // Bottom dark shadow band (#202020)
+        if (barTop + silverH < barBottom) {
+            mBb10Paint.setColor(BB10_DIVIDER_SHADOW);
+            canvas.drawRect(0f, barTop + silverH, width, barBottom, mBb10Paint);
+        }
     }
 
     private int adjustChannel(final int color, final float factor) {
@@ -549,7 +580,8 @@ public class KeyboardView extends View {
         final int keyHeight = key.getHeight();
         final Keyboard keyboard = getKeyboard();
         if (isBb10Style() && keyboard != null) {
-            final boolean isDarkFuncKey = isBb10DarkFunctionKey(key);
+            final int category = getBb10KeyCategory(key, keyboard);
+            final boolean isDarkFuncKey = category == BB10_CAT_FUNC;
             final boolean bordered = mColors.getHasKeyBorders();
             final int keyBase = mColors.get(ColorType.KEY_BACKGROUND);
             final int funcBase = mColors.get(ColorType.FUNCTIONAL_KEY_BACKGROUND);
@@ -558,22 +590,20 @@ public class KeyboardView extends View {
                     || funcBase == BB10_FUNC_BASE_TOKEN
                     || !ColorUtilKt.isBrightColor(keyBase);
 
-            // Consistent 4-6px (#000000) seam between adjacent keys (~1.9dp = 5px on 411dp/1080p)
-            // with flush outer edges matching v2 edge-to-edge dense layout.
-            final int keyLeftInView = key.getDrawX() + getPaddingLeft();
-            final int viewW = getWidth() > 0 ? getWidth() : keyboard.mOccupiedWidth + getPaddingLeft() + getPaddingRight();
-            final boolean atLeftEdge = keyLeftInView <= 1;
-            final boolean atRightEdge = keyLeftInView + keyWidth >= viewW - 1;
-            final int gapPx = Math.max(4, Math.round(1.9f * mDensity));
-            final int halfL = gapPx / 2;
-            final int halfR = gapPx - halfL;
-            final int edgePx = Math.max(1, Math.round(0.6f * mDensity));
-            final float insetL = bordered ? (atLeftEdge ? edgePx : halfL) : 0f;
-            final float insetR = bordered ? (atRightEdge ? edgePx : halfR) : 0f;
-            // Micro-pill / rounded rectangle radius: 2.5dp (~6.6px on 411dp/1080p, 7.5px on xxhdpi)
+            final int paletteHash = 31 * (31 * (31 * keyBase + funcBase) + accent) + (bordered ? 1 : 0);
+            if (paletteHash != mBb10CachePaletteHash) {
+                mBb10GradientCache.clear();
+                mBb10CachePaletteHash = paletteHash;
+            }
+
+            // 4-sided pure black #000000 seam (2.5dp inset per side = 5.0dp total seam between adjacent keys)
+            final float seamInset = bordered ? 2.5f * mDensity : 0f;
+            final float insetH = Math.min(seamInset, keyWidth * 0.25f);
+            final float insetV = Math.min(seamInset, keyHeight * 0.25f);
+            // Pill corner radius: 2.5dp using RectF + drawRoundRect/clipPath
             final float cornerRadius = bordered ? 2.5f * mDensity : 0f;
 
-            // Paint solid pure #000000 seam background behind the rounded keycap
+            // Paint solid pure #000000 seam background behind the pill keycap
             if (bordered && useAuthenticDarkPalette) {
                 mBb10Paint.setStyle(Paint.Style.FILL);
                 mBb10Paint.setShader(null);
@@ -581,32 +611,60 @@ public class KeyboardView extends View {
                 canvas.drawRect(0f, 0f, keyWidth, keyHeight, mBb10Paint);
             }
 
-            mBb10KeyRect.set(insetL, 0f, keyWidth - insetR, keyHeight);
+            mBb10KeyRect.set(insetH, insetV, keyWidth - insetH, keyHeight - insetV);
 
             mBb10Paint.setStyle(Paint.Style.FILL);
             if (key.isPressedOrLocked()) {
-                mBb10Paint.setShader(new LinearGradient(0f, mBb10KeyRect.top, 0f, mBb10KeyRect.bottom,
-                        adjustChannel(accent, 0.45f), adjustChannel(accent, 0.22f), Shader.TileMode.CLAMP));
+                mBb10Paint.setShader(getCachedBb10Gradient(BB10_SHADER_PRESSED, mBb10KeyRect.top, mBb10KeyRect.bottom,
+                        new int[]{adjustChannel(accent, 0.45f), adjustChannel(accent, 0.22f)}, null));
             } else if (useAuthenticDarkPalette) {
-                final int[] stops = isDarkFuncKey ? BB10_FUNC_GRADIENT : BB10_KEY_GRADIENT;
-                final float[] positions = isDarkFuncKey ? BB10_FUNC_STOPS : BB10_KEY_STOPS;
+                final int[] stops;
+                final float[] positions;
+                switch (category) {
+                    case BB10_CAT_SPACEBAR:
+                        stops = BB10_SPACEBAR_GRADIENT;
+                        positions = BB10_SPACEBAR_STOPS;
+                        break;
+                    case BB10_CAT_GLOBE:
+                        stops = BB10_GLOBE_GRADIENT;
+                        positions = BB10_BOTTOM_MOD_STOPS;
+                        break;
+                    case BB10_CAT_PERIOD:
+                        stops = BB10_PERIOD_GRADIENT;
+                        positions = BB10_BOTTOM_MOD_STOPS;
+                        break;
+                    case BB10_CAT_FUNC:
+                        stops = BB10_FUNC_GRADIENT;
+                        positions = BB10_FUNC_STOPS;
+                        break;
+                    default:
+                        stops = BB10_KEY_GRADIENT;
+                        positions = BB10_KEY_STOPS;
+                        break;
+                }
                 if (!bordered && !isDarkFuncKey) {
                     final int[] translucent = new int[stops.length];
                     for (int i = 0; i < stops.length; i++) {
                         translucent[i] = Color.argb(180, Color.red(stops[i]), Color.green(stops[i]), Color.blue(stops[i]));
                     }
-                    mBb10Paint.setShader(new LinearGradient(0f, mBb10KeyRect.top, 0f, mBb10KeyRect.bottom,
-                            translucent, positions, Shader.TileMode.CLAMP));
+                    mBb10Paint.setShader(getCachedBb10Gradient(category + 20, mBb10KeyRect.top, mBb10KeyRect.bottom,
+                            translucent, positions));
                 } else {
-                    mBb10Paint.setShader(new LinearGradient(0f, mBb10KeyRect.top, 0f, mBb10KeyRect.bottom,
-                            stops, positions, Shader.TileMode.CLAMP));
+                    mBb10Paint.setShader(getCachedBb10Gradient(category, mBb10KeyRect.top, mBb10KeyRect.bottom,
+                            stops, positions));
                 }
             } else {
                 final int base = isDarkFuncKey ? funcBase : keyBase;
-                mBb10Paint.setShader(new LinearGradient(0f, mBb10KeyRect.top, 0f, mBb10KeyRect.bottom,
-                        adjustChannel(base, 1.08f), adjustChannel(base, 0.85f), Shader.TileMode.CLAMP));
+                final int customKind = isDarkFuncKey ? BB10_SHADER_CUSTOM_FUNC : BB10_SHADER_CUSTOM_KEY;
+                mBb10Paint.setShader(getCachedBb10Gradient(customKind, mBb10KeyRect.top, mBb10KeyRect.bottom,
+                        new int[]{adjustChannel(base, 1.08f), adjustChannel(base, 0.85f)}, null));
             }
+
             if (cornerRadius > 0f) {
+                mBb10KeyPath.reset();
+                mBb10KeyPath.addRoundRect(mBb10KeyRect, cornerRadius, cornerRadius, Path.Direction.CW);
+                canvas.save();
+                canvas.clipPath(mBb10KeyPath);
                 canvas.drawRoundRect(mBb10KeyRect, cornerRadius, cornerRadius, mBb10Paint);
             } else {
                 canvas.drawRect(mBb10KeyRect, mBb10Paint);
@@ -616,8 +674,8 @@ public class KeyboardView extends View {
             if (key.isPressedOrLocked()) {
                 mBb10Paint.setColor(accent);
                 final float barH = Math.max(2f, 2f * mDensity);
-                canvas.drawRect(mBb10KeyRect.left + cornerRadius * 0.5f, mBb10KeyRect.top,
-                        mBb10KeyRect.right - cornerRadius * 0.5f, mBb10KeyRect.top + barH, mBb10Paint);
+                canvas.drawRect(mBb10KeyRect.left, mBb10KeyRect.top,
+                        mBb10KeyRect.right, mBb10KeyRect.top + barH, mBb10Paint);
                 final float strokeW = Math.max(1f, 0.8f * mDensity);
                 mBb10Paint.setStyle(Paint.Style.STROKE);
                 mBb10Paint.setStrokeWidth(strokeW);
@@ -631,31 +689,36 @@ public class KeyboardView extends View {
                 }
                 mBb10Paint.setStyle(Paint.Style.FILL);
             } else if (bordered && useAuthenticDarkPalette) {
-                // Crisp 1px top highlight bevel (#5A5A5A on letter/space/globe/,/. keys, #363636 on function keys)
-                final float topStrokeW = Math.max(1f, 0.5f * mDensity);
-                mBb10Paint.setStyle(Paint.Style.STROKE);
-                mBb10Paint.setStrokeWidth(topStrokeW);
-                mBb10BevelRect.set(mBb10KeyRect);
-                mBb10BevelRect.inset(topStrokeW * 0.5f, topStrokeW * 0.5f);
-                final int[] topBevelColors = isDarkFuncKey ? BB10_FUNC_TOP_BEVEL : BB10_KEY_TOP_BEVEL;
-                mBb10Paint.setShader(new LinearGradient(0f, mBb10BevelRect.top, 0f, mBb10BevelRect.bottom,
-                        topBevelColors, BB10_TOP_BEVEL_STOPS, Shader.TileMode.CLAMP));
-                canvas.drawRoundRect(mBb10BevelRect, Math.max(1f, cornerRadius - topStrokeW * 0.5f),
-                        Math.max(1f, cornerRadius - topStrokeW * 0.5f), mBb10Paint);
-
-                // Subtle 1-2px bottom shadow bevel (#1A1A1A) on letter-group keys
-                if (!isDarkFuncKey) {
-                    final float botStrokeW = Math.max(1.5f, 0.75f * mDensity);
-                    mBb10Paint.setStrokeWidth(botStrokeW);
+                if (category == BB10_CAT_SPACEBAR) {
+                    // Subtle thin grey inner border on spacebar only (no glow)
+                    final float strokeW = Math.max(1f, 1.0f * mDensity);
+                    mBb10Paint.setStyle(Paint.Style.STROKE);
+                    mBb10Paint.setStrokeWidth(strokeW);
+                    mBb10Paint.setColor(BB10_SPACEBAR_INNER_BORDER);
                     mBb10BevelRect.set(mBb10KeyRect);
-                    mBb10BevelRect.inset(botStrokeW * 0.5f, botStrokeW * 0.5f);
-                    mBb10Paint.setShader(new LinearGradient(0f, mBb10BevelRect.top, 0f, mBb10BevelRect.bottom,
-                            BB10_KEY_BOTTOM_BEVEL, BB10_BOTTOM_BEVEL_STOPS, Shader.TileMode.CLAMP));
-                    canvas.drawRoundRect(mBb10BevelRect, Math.max(1f, cornerRadius - botStrokeW * 0.5f),
-                            Math.max(1f, cornerRadius - botStrokeW * 0.5f), mBb10Paint);
+                    mBb10BevelRect.inset(strokeW * 0.5f, strokeW * 0.5f);
+                    canvas.drawRoundRect(mBb10BevelRect, Math.max(1f, cornerRadius - strokeW * 0.5f),
+                            Math.max(1f, cornerRadius - strokeW * 0.5f), mBb10Paint);
+                    mBb10Paint.setStyle(Paint.Style.FILL);
+                } else if (category == BB10_CAT_FUNC) {
+                    // Thin #363636 top highlight on primary modifier/action keys
+                    final float topStrokeW = Math.max(1f, 0.5f * mDensity);
+                    mBb10Paint.setStyle(Paint.Style.STROKE);
+                    mBb10Paint.setStrokeWidth(topStrokeW);
+                    mBb10BevelRect.set(mBb10KeyRect);
+                    mBb10BevelRect.inset(topStrokeW * 0.5f, topStrokeW * 0.5f);
+                    mBb10Paint.setShader(getCachedBb10Gradient(BB10_SHADER_FUNC_BEVEL,
+                            mBb10BevelRect.top, mBb10BevelRect.bottom,
+                            BB10_FUNC_TOP_BEVEL, BB10_TOP_BEVEL_STOPS));
+                    canvas.drawRoundRect(mBb10BevelRect, Math.max(1f, cornerRadius - topStrokeW * 0.5f),
+                            Math.max(1f, cornerRadius - topStrokeW * 0.5f), mBb10Paint);
+                    mBb10Paint.setShader(null);
+                    mBb10Paint.setStyle(Paint.Style.FILL);
                 }
-                mBb10Paint.setShader(null);
-                mBb10Paint.setStyle(Paint.Style.FILL);
+            }
+
+            if (cornerRadius > 0f) {
+                canvas.restore();
             }
             return;
         }
@@ -982,10 +1045,12 @@ public class KeyboardView extends View {
     @Override
     protected void onDetachedFromWindow() {
         super.onDetachedFromWindow();
+        mBb10GradientCache.clear();
         freeOffscreenBuffer();
     }
 
     public void deallocateMemory() {
+        mBb10GradientCache.clear();
         freeOffscreenBuffer();
     }
 

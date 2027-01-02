@@ -20,11 +20,11 @@
         >
         <!-- Aligned with KeyboardTheme.THEME_ID_BB10_* and attrs.xml -->
         <item name="themeId">BlackBerry10Base</item>
-        <!-- Flush edge-to-edge dense layout; exact dp bright silver row dividers applied in KeyboardParams/KeyboardView -->
+        <!-- Flush edge-to-edge dense layout; exact dp two-tone metallic row dividers applied in KeyboardParams/KeyboardView -->
         <item name="horizontalGap">0%p</item>
         <item name="verticalGap">2.0%p</item>
         <item name="keyboardTopPadding">2.0%p</item>
-        <item name="keyboardBottomPadding">2.0%p</item>
+        <item name="keyboardBottomPadding">0%p</item>
         <item name="keyboardLeftPadding">0%p</item>
         <item name="keyboardRightPadding">0%p</item>
     </style>
