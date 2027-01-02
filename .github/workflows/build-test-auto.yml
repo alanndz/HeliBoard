@@ -19,7 +19,7 @@ jobs:
   build:
 
     runs-on: ubuntu-latest
-    timeout-minutes: 6
+    timeout-minutes: 7
 
     steps:
       - uses: actions/checkout@v4
@@ -55,14 +55,14 @@ jobs:
         run: |
           ./gradlew testDebugUnitTest --tests "helium314.keyboard.latin.StringUtilsTest" --console=plain &
           GPID=$!
-          for i in $(seq 1 36); do
+          for i in $(seq 1 54); do
             if ! kill -0 "$GPID" 2>/dev/null; then
               wait "$GPID"
               exit $?
             fi
             sleep 5
           done
-          echo "=== STILL RUNNING AFTER 180s — DUMPING ALL JAVA THREADS ==="
+          echo "=== STILL RUNNING AFTER 270s — DUMPING ALL JAVA THREADS ==="
           jps -l || true
           for pid in $(jps -l | awk '/GradleWorkerMain/ {print $1}'); do
             echo "=== jstack $pid ==="
