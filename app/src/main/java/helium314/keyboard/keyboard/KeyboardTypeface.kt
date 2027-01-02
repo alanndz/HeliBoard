@@ -7,23 +7,42 @@ import android.graphics.Typeface
 import android.widget.TextView
 import androidx.compose.ui.text.font.FontFamily
 import helium314.keyboard.latin.common.isEmoji
+import helium314.keyboard.latin.settings.Defaults
 import helium314.keyboard.latin.settings.Settings
+import helium314.keyboard.latin.utils.prefs
 
 object KeyboardTypeface {
+    private const val WP_DEFAULT_FONT_ASSET = "fonts/selawk.ttf"
+
     private val lock = Any()
 
     private var cachedCustomTypeface: Typeface? = null
     private var cachedCustomFontFamily: FontFamily? = null
     @Volatile
     private var customTypefaceLoaded = false
+    @Volatile
+    private var cachedCustomTypefaceIsWp = false
 
     private var cachedEmojiTypeface: Typeface? = null
     @Volatile
     private var emojiTypefaceLoaded = false
 
-    private fun loadCustomTypeface(context: Context): Typeface? {
+    private fun isWindowsPhoneStyle(context: Context): Boolean {
         return runCatching {
-            Typeface.createFromFile(Settings.getCustomFontFile(context))
+            context.prefs().getString(Settings.PREF_THEME_STYLE, Defaults.PREF_THEME_STYLE) ==
+                KeyboardTheme.STYLE_WINDOWS_PHONE
+        }.getOrDefault(false)
+    }
+
+    private fun loadCustomTypeface(context: Context, isWpStyle: Boolean): Typeface? {
+        val userFont = runCatching {
+            val file = Settings.getCustomFontFile(context)
+            if (file.exists()) Typeface.createFromFile(file) else null
+        }.getOrNull()
+        if (userFont != null) return userFont
+        if (!isWpStyle) return null
+        return runCatching {
+            Typeface.createFromAsset(context.assets, WP_DEFAULT_FONT_ASSET)
         }.getOrNull()
     }
 
@@ -35,12 +54,14 @@ object KeyboardTypeface {
 
     @JvmStatic
     fun customTypeface(): Typeface? {
-        if (customTypefaceLoaded) return cachedCustomTypeface
-        val context = Settings.getCurrentContext() ?: return null
+        val context = Settings.getCurrentContext() ?: return cachedCustomTypeface
+        val isWpStyle = isWindowsPhoneStyle(context)
+        if (customTypefaceLoaded && cachedCustomTypefaceIsWp == isWpStyle) return cachedCustomTypeface
         synchronized(lock) {
-            if (!customTypefaceLoaded) {
-                cachedCustomTypeface = loadCustomTypeface(context)
+            if (!customTypefaceLoaded || cachedCustomTypefaceIsWp != isWpStyle) {
+                cachedCustomTypeface = loadCustomTypeface(context, isWpStyle)
                 cachedCustomFontFamily = cachedCustomTypeface?.let(::FontFamily)
+                cachedCustomTypefaceIsWp = isWpStyle
                 customTypefaceLoaded = true
             }
             return cachedCustomTypeface
@@ -62,7 +83,7 @@ object KeyboardTypeface {
 
     @JvmStatic
     fun customFontFamily(): FontFamily? {
-        if (!customTypefaceLoaded) customTypeface()
+        customTypeface()
         return cachedCustomFontFamily
     }
 
@@ -95,6 +116,7 @@ object KeyboardTypeface {
             cachedCustomTypeface = null
             cachedCustomFontFamily = null
             customTypefaceLoaded = false
+            cachedCustomTypefaceIsWp = false
             cachedEmojiTypeface = null
             emojiTypefaceLoaded = false
         }
