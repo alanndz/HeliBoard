@@ -17,8 +17,7 @@
 #ifndef LATINIME_FORGETTING_CURVE_UTILS_H
 #define LATINIME_FORGETTING_CURVE_UTILS_H
 
-#include <vector>
-
+#include "biancaboard_rust_ffi.h"
 #include "defines.h"
 #include "dictionary/property/historical_info.h"
 #include "dictionary/utils/entry_counters.h"
@@ -46,46 +45,18 @@ class ForgettingCurveUtils {
     static bool needsToDecay(const bool mindsBlockByDecay, const EntryCounts &entryCounters,
             const HeaderPolicy *const headerPolicy);
 
-    // TODO: Improve probability computation method and remove this.
     static int getProbabilityBiasForNgram(const int n) {
-        return (n - 1) * MULTIPLIER_TWO_IN_PROBABILITY_SCALE;
+        return static_cast<int>(bb_forgetting_curve_probability_bias_for_ngram(
+                static_cast<int32_t>(n)));
     }
 
     AK_FORCE_INLINE static int getEntryCountHardLimit(const int maxEntryCount) {
-        return static_cast<int>(static_cast<float>(maxEntryCount)
-                * ENTRY_COUNT_HARD_LIMIT_WEIGHT);
+        return static_cast<int>(bb_forgetting_curve_entry_count_hard_limit(
+                static_cast<int32_t>(maxEntryCount)));
     }
 
  private:
     DISALLOW_IMPLICIT_CONSTRUCTORS(ForgettingCurveUtils);
-
-    class ProbabilityTable {
-     public:
-        ProbabilityTable();
-
-        int getProbability(const int tableId, const int level,
-                const int elapsedTimeStepCount) const {
-            return mTables[tableId][level][elapsedTimeStepCount];
-        }
-
-     private:
-        DISALLOW_COPY_AND_ASSIGN(ProbabilityTable);
-
-        static const int PROBABILITY_TABLE_COUNT;
-        static const int WEAK_PROBABILITY_TABLE_ID;
-        static const int MODEST_PROBABILITY_TABLE_ID;
-        static const int STRONG_PROBABILITY_TABLE_ID;
-        static const int AGGRESSIVE_PROBABILITY_TABLE_ID;
-
-        static const int WEAK_MAX_PROBABILITY;
-        static const int MODEST_BASE_PROBABILITY;
-        static const int STRONG_BASE_PROBABILITY;
-        static const int AGGRESSIVE_BASE_PROBABILITY;
-
-        std::vector<std::vector<std::vector<int>>> mTables;
-
-        static int getBaseProbabilityForLevel(const int tableId, const int level);
-    };
 
     static const int MULTIPLIER_TWO_IN_PROBABILITY_SCALE;
     static const int DECAY_INTERVAL_SECONDS;
@@ -99,14 +70,7 @@ class ForgettingCurveUtils {
 
     static const float ENTRY_COUNT_HARD_LIMIT_WEIGHT;
 
-    static const ProbabilityTable sProbabilityTable;
-
     static int backoff(const int unigramProbability);
-    static int getElapsedTimeStepCount(const int timestamp, const int durationToLevelDown);
-    static int clampToVisibleEntryLevelRange(const int level);
-    static int clampToValidLevelRange(const int level);
-    static int clampToValidCountRange(const int count, const HeaderPolicy *const headerPolicy);
-    static int clampToValidTimeStepCountRange(const int timeStepCount);
 };
 } // namespace latinime
 #endif /* LATINIME_FORGETTING_CURVE_UTILS_H */

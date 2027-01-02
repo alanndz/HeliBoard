@@ -11,6 +11,7 @@ on:
   pull_request:
     paths:
       - 'app/src/main/java**'
+      - 'app/src/main/jni/**'
       - 'app/src/test/**'
       - 'rust/**'
   workflow_dispatch:
@@ -34,6 +35,11 @@ jobs:
 
       - name: Run Rust unit tests
         run: cargo test --manifest-path rust/biancaboard-core/Cargo.toml
+
+      - name: Build Rust staticlib and run host C++/Rust FFI parity tests
+        run: |
+          cargo build --release --manifest-path rust/biancaboard-core/Cargo.toml
+          python3 rust/host_ffi_tests/run_tests.py
 
       - name: Set up JDK
         uses: actions/setup-java@v4

@@ -20,12 +20,18 @@
 #include <algorithm>
 
 #include "defines.h"
+#include "suggest/policyimpl/utils/damerau_levenshtein_edit_distance_policy.h"
 #include "suggest/policyimpl/utils/edit_distance_policy.h"
 
 namespace latinime {
 
 class EditDistance {
  public:
+    AK_FORCE_INLINE static float getEditDistance(
+            const DamerauLevenshteinEditDistancePolicy *const policy) {
+        return policy ? policy->computeEditDistance() : 0.0f;
+    }
+
     // CAVEAT: There may be performance penalty if you need the edit distance as an integer value.
     AK_FORCE_INLINE static float getEditDistance(const EditDistancePolicy *const policy) {
         const int beforeLength = policy->getString0Length();

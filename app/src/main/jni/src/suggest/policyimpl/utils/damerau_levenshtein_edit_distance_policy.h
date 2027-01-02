@@ -17,6 +17,7 @@
 #ifndef LATINIME_DAEMARU_LEVENSHTEIN_EDIT_DISTANCE_POLICY_H
 #define LATINIME_DAEMARU_LEVENSHTEIN_EDIT_DISTANCE_POLICY_H
 
+#include "biancaboard_rust_ffi.h"
 #include "suggest/policyimpl/utils/edit_distance_policy.h"
 #include "utils/char_utils.h"
 
@@ -29,6 +30,13 @@ class DamerauLevenshteinEditDistancePolicy : public EditDistancePolicy {
             : mString0(string0), mString0Length(length0), mString1(string1),
               mString1Length(length1) {}
     ~DamerauLevenshteinEditDistancePolicy() {}
+
+    AK_FORCE_INLINE float computeEditDistance() const {
+        static_assert(sizeof(int) == sizeof(int32_t), "int must be 32-bit");
+        return bb_edit_distance_damerau_levenshtein_f32(
+                reinterpret_cast<const int32_t *>(mString0), static_cast<int32_t>(mString0Length),
+                reinterpret_cast<const int32_t *>(mString1), static_cast<int32_t>(mString1Length));
+    }
 
     AK_FORCE_INLINE float getSubstitutionCost(const int index0, const int index1) const {
         const int c0 = CharUtils::toBaseLowerCase(mString0[index0]);

@@ -11,6 +11,7 @@ app/release
 app/.cxx
 app/.attach_*
 app/src/main/jniLibs
+app/src/main/jni/rust_prebuilt
 rust/biancaboard-core/target
 fastlane/Appfile
 tools/*.txt

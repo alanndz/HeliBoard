@@ -1,0 +1,68 @@
+#!/usr/bin/env python3
+"""Build and run BiancaBoard host C++ <-> Rust FFI parity tests."""
+
+import os
+import pathlib
+import subprocess
+import sys
+import tempfile
+
+ROOT = pathlib.Path(__file__).resolve().parents[2]
+JNI_SRC = ROOT / "app" / "src" / "main" / "jni" / "src"
+RUST_LIB = ROOT / "rust" / "biancaboard-core" / "target" / "release" / "libbiancaboard_core.a"
+
+
+def run_cmd(cmd, **kwargs):
+    print("+", " ".join(str(c) for c in cmd), flush=True)
+    subprocess.run(cmd, check=True, **kwargs)
+
+
+def main() -> int:
+    if not RUST_LIB.exists():
+        print(f"ERROR: {RUST_LIB} not found. Run `cargo build --release --manifest-path rust/biancaboard-core/Cargo.toml` first.", file=sys.stderr)
+        return 1
+
+    with tempfile.TemporaryDirectory(prefix="bb_ffi_tests_") as tmpdir:
+        tmp = pathlib.Path(tmpdir)
+
+        # Phase 2 C++ <-> Rust FFI parity test
+        phase2_bin = tmp / "phase2_parity_test"
+        phase2_sources = [
+            ROOT / "rust" / "host_ffi_tests" / "phase2_parity_test.cpp",
+            JNI_SRC / "utils" / "char_utils.cpp",
+            JNI_SRC / "utils" / "autocorrection_threshold_utils.cpp",
+            JNI_SRC / "utils" / "time_keeper.cpp",
+            JNI_SRC / "dictionary" / "utils" / "probability_utils.cpp",
+            JNI_SRC / "dictionary" / "utils" / "forgetting_curve_utils.cpp",
+            JNI_SRC / "dictionary" / "header" / "header_policy.cpp",
+            JNI_SRC / "dictionary" / "header" / "header_read_write_utils.cpp",
+            JNI_SRC / "dictionary" / "utils" / "byte_array_utils.cpp",
+            JNI_SRC / "dictionary" / "utils" / "buffer_with_extendable_buffer.cpp",
+            JNI_SRC / "dictionary" / "utils" / "format_utils.cpp",
+            JNI_SRC / "dictionary" / "utils" / "file_utils.cpp",
+            JNI_SRC / "dictionary" / "utils" / "mmapped_buffer.cpp",
+        ]
+        run_cmd([
+            "g++",
+            "-std=c++17",
+            "-O2",
+            "-Wall",
+            "-Wextra",
+            "-Wno-unused-parameter",
+            "-Wno-unused-function",
+            f"-I{JNI_SRC}",
+            *[str(s) for s in phase2_sources],
+            str(RUST_LIB),
+            "-lpthread",
+            "-ldl",
+            "-lm",
+            "-o",
+            str(phase2_bin),
+        ])
+        run_cmd([str(phase2_bin)])
+
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

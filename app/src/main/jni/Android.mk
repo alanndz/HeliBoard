@@ -71,8 +71,16 @@ include $(BUILD_STATIC_LIBRARY)
 ######################################
 include $(CLEAR_VARS)
 
+LOCAL_MODULE := biancaboard_core
+LOCAL_SRC_FILES := rust_prebuilt/$(TARGET_ARCH_ABI)/libbiancaboard_core.a
+
+include $(PREBUILT_STATIC_LIBRARY)
+######################################
+include $(CLEAR_VARS)
+
 # All code in LOCAL_WHOLE_STATIC_LIBRARIES will be built into this shared library.
 LOCAL_WHOLE_STATIC_LIBRARIES := libjni_latinime_common_static
+LOCAL_STATIC_LIBRARIES := biancaboard_core
 
 ifeq ($(FLAG_DO_PROFILE), true)
     $(warning Making profiling version of native library)

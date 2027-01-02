@@ -1,9 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Minimal zero-regex pure-Rust core for BiancaBoard clipboard privacy detection.
+//! Minimal zero-regex pure-Rust core for BiancaBoard (clipboard privacy + native IME core).
 //!
-//! Mirrors `helium314.keyboard.latin.utils.ClipboardPrivacyUtils` rule-for-rule while keeping
-//! the compiled Android `cdylib` (`libbiancaboard_core.so`) ultra-small and dependency-free on host.
+//! Exports both `cdylib` (`libbiancaboard_core.so` for Kotlin JNI) and `staticlib`
+//! (`libbiancaboard_core.a` linked into `libjni_latinime.so` via C ABI).
+
+pub mod char_utils;
+pub mod defines;
+pub mod edit_distance;
+pub mod forgetting_curve;
+pub mod probability_utils;
 
 #[cfg(target_os = "android")]
 use jni::{
