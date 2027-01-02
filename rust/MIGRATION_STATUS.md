@@ -1,6 +1,6 @@
 # BiancaBoard Native Core Rust Migration Status (Phases 1–8 — 100% Pure Rust, 0% C++)
 
-- **Branch:** `feat/rust-core-pure` (branched from `feat/rust-core` `72a7f2b9`; `main` at `a77e4b21` and `feat/bb10-theme` at `c4133432` untouched)
+- **Branch:** `feat/rust-core-pure` (branched from `feat/rust-core` `72a7f2b9`; `main` at `a77e4b21` and `feat/bb10-theme` untouched by this migration)
 - **Workspace:** `rust/Cargo.toml` (`members = ["biancaboard-core", "jni-latinime"]`, release profile: `opt-level = "z"`, `lto = true`, `codegen-units = 1`, `panic = "abort"`, `strip = true`)
 - **Shipped Native Libraries (4 ABIs: `arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`):**
   - `libbiancaboard_core.so` (`rust/biancaboard-core`, `cdylib` + `rlib`): exports `Java_helium314_keyboard_latin_utils_ClipboardPrivacyNative_nativeIsSensitiveText` (kept isolated from `libjni_latinime.so` so optional side-loaded third-party swipe libraries cannot override or break clipboard privacy)
