@@ -13,6 +13,7 @@ import helium314.keyboard.latin.utils.prefs
 
 object KeyboardTypeface {
     private const val WP_DEFAULT_FONT_ASSET = "fonts/selawk.ttf"
+    private const val BB10_BOLD_FONT_ASSET = "fonts/SourceSans3-Bold.ttf"
     private const val BB10_SEMIBOLD_FONT_ASSET = "fonts/SourceSans3-Semibold.ttf"
     private const val BB10_MEDIUM_FONT_ASSET = "fonts/SourceSans3-Medium.ttf"
 
@@ -48,6 +49,8 @@ object KeyboardTypeface {
                 Typeface.createFromAsset(context.assets, WP_DEFAULT_FONT_ASSET)
             }.getOrNull()
             KeyboardTheme.STYLE_BLACKBERRY_10 -> runCatching {
+                Typeface.createFromAsset(context.assets, BB10_BOLD_FONT_ASSET)
+            }.getOrNull() ?: runCatching {
                 Typeface.createFromAsset(context.assets, BB10_SEMIBOLD_FONT_ASSET)
             }.getOrNull()
             else -> null

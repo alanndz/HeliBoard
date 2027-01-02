@@ -8,14 +8,14 @@
     <path
         android:fillColor="#00000000"
         android:strokeColor="#FFFFFF"
-        android:strokeWidth="1.7"
+        android:strokeWidth="1.5"
         android:strokeLineJoin="round"
         android:strokeLineCap="round"
         android:pathData="M9.2,6 H20 V18 H9.2 L3.8,12 Z" />
     <path
         android:fillColor="#00000000"
         android:strokeColor="#FFFFFF"
-        android:strokeWidth="1.7"
+        android:strokeWidth="1.5"
         android:strokeLineCap="round"
         android:pathData="M12,9.4 L17.2,14.6 M17.2,9.4 L12,14.6" />
 </vector>
