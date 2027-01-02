@@ -1,0 +1,1816 @@
+// SPDX-License-Identifier: GPL-3.0-only
+//! Complete pure-Rust typing suggestion, autocorrection, prefix completion,
+//! multi-word space correction, and next-word prediction engine over V2/V202 dictionaries.
+//!
+//! Migrated from `suggest/core/{suggest.*, dicnode/*, dictionary/dictionary.cpp,
+//! dictionary/dictionary_utils.cpp, result/suggestions_output_utils.cpp}`.
+
+use std::cmp::Ordering;
+use std::collections::{BinaryHeap, HashMap};
+
+use crate::char_utils::{
+    get_space_count, is_ascii_upper, is_intentional_omission_code_point, to_base_lower_case,
+};
+use crate::defines::{
+    KEYCODE_SINGLE_QUOTE, KEYCODE_SPACE, MAX_RESULTS, MAX_VALUE_FOR_WEIGHTING, MAX_WORD_LENGTH,
+    NOT_AN_INDEX, NOT_A_PROBABILITY, NOT_A_WORD_ID,
+};
+use crate::dict_reader::{V2DictReader, V2PtNode};
+use crate::probability_utils::compute_probability_for_bigram;
+use crate::proximity::{
+    BbProximityInfo, BbProximityInfoState, PROX_ADDITIONAL_PROXIMITY_CHAR, PROX_MATCH_CHAR,
+    PROX_PROXIMITY_CHAR, PROX_SUBSTITUTION_CHAR,
+};
+use crate::suggest_policy::{
+    bigram_node_improbability, compute_first_word_confidence, compute_output_type_flags,
+    compute_shortcut_score_and_kind, dic_node_compare_values, get_digraph_code_point_for_index,
+    has_digraph_for_code_point, is_completion_error, is_edit_correction_error,
+    is_proximity_correction_error, should_block_word, typing_allows_error_corrections,
+    typing_calculate_final_score, typing_completion_cost, typing_error_type,
+    typing_get_max_cache_size, typing_insertion_cost, typing_is_good_to_traverse_next_word,
+    typing_is_omission, typing_is_space_omission_terminal, typing_is_space_substitution_terminal,
+    typing_matched_cost, typing_omission_cost, typing_space_omission_cost,
+    typing_space_substitution_cost, typing_terminal_insertion_cost, typing_terminal_language_cost,
+    typing_terminal_spatial_cost, typing_transposition_cost, weighting_forward_input_count,
+    BbSuggestionResults, ErrorType, ADDITIONAL_PROXIMITY_COST, CT_ADDITIONAL_PROXIMITY,
+    CT_COMPLETION, CT_INSERTION, CT_MATCH, CT_NEW_WORD_SPACE_OMISSION,
+    CT_NEW_WORD_SPACE_SUBSTITUTION, CT_OMISSION, CT_SUBSTITUTION, CT_TERMINAL,
+    CT_TERMINAL_INSERTION, CT_TRANSPOSITION, DISTANCE_WEIGHT_LANGUAGE, ERR_NOT_AN_ERROR,
+    FIRST_DIGRAPH_CODEPOINT, KIND_CORRECTION, MAX_SPATIAL_DISTANCE,
+    MIN_LEN_FOR_MULTI_WORD_AUTOCORRECT, NOT_A_DIGRAPH_INDEX, SECOND_DIGRAPH_CODEPOINT,
+    SUBSTITUTION_COST,
+};
+
+const MAX_BIGRAM_MAP_SIZE: usize = 500;
+const DICT_LARGE_CACHE_THRESHOLD: usize = 256 * 1024;
+const LARGE_PRIORITY_QUEUE_CAPACITY: usize = 310;
+const SMALL_PRIORITY_QUEUE_CAPACITY: usize = 100;
+
+#[derive(Debug, Clone, Copy)]
+pub struct RustSuggestOptions {
+    pub block_offensive_words: bool,
+    pub weight_for_locale: f32,
+    pub max_results: usize,
+}
+
+impl Default for RustSuggestOptions {
+    fn default() -> Self {
+        Self {
+            block_offensive_words: true,
+            weight_for_locale: 1.0_f32,
+            max_results: MAX_RESULTS,
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+struct RustDicNode {
+    // Properties
+    children_pos: i32,
+    word_id: i32,
+    is_terminal_pt: bool,
+    node_cp: i32,
+    depth: u16,
+    leaving_depth: u16,
+    prev_word_id: i32,
+    // Output state
+    output_cps: [i32; MAX_WORD_LENGTH],
+    output_len: u16,
+    current_word_start: u16,
+    prev_word_count: u16,
+    prev_words_len: u16,
+    prev_word_start: u16,
+    second_word_first_input_index: i32,
+    // Input state (typing uses pointer 0)
+    input_index: i32,
+    // Scoring state
+    digraph_index: i32,
+    edit_correction_count: i32,
+    proximity_correction_count: i32,
+    completion_count: i32,
+    normalized_compound_distance: f32,
+    spatial_distance: f32,
+    language_distance: f32,
+    contained_error_types: ErrorType,
+    normalized_compound_distance_after_first_word: f32,
+    // Deterministic tie-breaker sequence id
+    seq_id: u64,
+}
+
+impl RustDicNode {
+    fn new_root(prev_word_id: i32, seq_id: u64) -> Self {
+        Self {
+            children_pos: 0,
+            word_id: NOT_A_WORD_ID,
+            is_terminal_pt: false,
+            node_cp: 0,
+            depth: 0,
+            leaving_depth: 0,
+            prev_word_id,
+            output_cps: [0; MAX_WORD_LENGTH],
+            output_len: 0,
+            current_word_start: 0,
+            prev_word_count: 0,
+            prev_words_len: 0,
+            prev_word_start: 0,
+            second_word_first_input_index: NOT_AN_INDEX,
+            input_index: 0,
+            digraph_index: NOT_A_DIGRAPH_INDEX,
+            edit_correction_count: 0,
+            proximity_correction_count: 0,
+            completion_count: 0,
+            normalized_compound_distance: 0.0_f32,
+            spatial_distance: 0.0_f32,
+            language_distance: 0.0_f32,
+            contained_error_types: ERR_NOT_AN_ERROR,
+            normalized_compound_distance_after_first_word: MAX_VALUE_FOR_WEIGHTING as f32,
+            seq_id,
+        }
+    }
+
+    fn new_root_with_prev_word(prev: &Self, seq_id: u64) -> Self {
+        let mut next = prev.clone();
+        next.seq_id = seq_id;
+        next.children_pos = 0;
+        next.prev_word_id = prev.word_id;
+        next.word_id = NOT_A_WORD_ID;
+        next.is_terminal_pt = false;
+        next.node_cp = 0;
+        next.depth = 0;
+        next.leaving_depth = 0;
+        next.digraph_index = NOT_A_DIGRAPH_INDEX;
+        let out_len = prev.output_len as usize;
+        if out_len < MAX_WORD_LENGTH {
+            next.output_cps[out_len] = KEYCODE_SPACE;
+            next.output_len = (out_len + 1) as u16;
+            next.current_word_start = (out_len + 1) as u16;
+            next.prev_words_len = (out_len + 1) as u16;
+        }
+        next.prev_word_start = prev.current_word_start;
+        next.prev_word_count = prev.prev_word_count.saturating_add(1).min(MAX_RESULTS as u16);
+        next
+    }
+
+    fn passing_child(&self, seq_id: u64) -> Self {
+        let mut next = self.clone();
+        next.seq_id = seq_id;
+        let cp = self.current_word_cp_at(self.depth as usize);
+        next.node_cp = cp;
+        next.depth = self.depth.saturating_add(1);
+        next
+    }
+
+    fn pt_child(&self, pt_node: &V2PtNode, seq_id: u64) -> Self {
+        let mut next = self.clone();
+        next.seq_id = seq_id;
+        let merged = pt_node.code_points_slice();
+        next.children_pos = pt_node.children_pos;
+        next.word_id = if pt_node.is_terminal() {
+            pt_node.head_pos
+        } else {
+            NOT_A_WORD_ID
+        };
+        next.is_terminal_pt = pt_node.is_terminal();
+        next.node_cp = merged.first().copied().unwrap_or(0);
+        next.depth = self.depth.saturating_add(1);
+        next.leaving_depth = self.leaving_depth.saturating_add(merged.len() as u16);
+        let cur_out = next.output_len as usize;
+        let avail = MAX_WORD_LENGTH.saturating_sub(cur_out);
+        let add_len = merged.len().min(avail);
+        if add_len > 0 {
+            next.output_cps[cur_out..cur_out + add_len].copy_from_slice(&merged[..add_len]);
+            next.output_len = (cur_out + add_len) as u16;
+        }
+        next
+    }
+
+    #[inline]
+    fn current_word_cp_at(&self, idx: usize) -> i32 {
+        let pos = (self.current_word_start as usize).saturating_add(idx);
+        if pos < MAX_WORD_LENGTH {
+            self.output_cps[pos]
+        } else {
+            0
+        }
+    }
+
+    #[inline]
+    fn current_word_slice(&self) -> &[i32] {
+        let start = (self.current_word_start as usize).min(MAX_WORD_LENGTH);
+        let end = start
+            .saturating_add(self.depth as usize)
+            .min(MAX_WORD_LENGTH);
+        &self.output_cps[start..end]
+    }
+
+    #[inline]
+    fn total_cp_count(&self) -> usize {
+        (self.depth as usize).saturating_add(self.prev_words_len as usize)
+    }
+
+    #[inline]
+    fn is_leaving_node(&self) -> bool {
+        self.depth == self.leaving_depth
+    }
+
+    #[inline]
+    fn has_children(&self) -> bool {
+        self.children_pos >= 0 || !self.is_leaving_node()
+    }
+
+    #[inline]
+    fn is_terminal(&self) -> bool {
+        self.is_terminal_pt && self.depth > 0 && self.depth == self.leaving_depth
+    }
+
+    #[inline]
+    fn has_multiple_words(&self) -> bool {
+        self.prev_word_count > 0
+    }
+
+    #[inline]
+    fn is_valid_multiple_word(&self) -> bool {
+        let prev_len = (self.prev_words_len as i32) - (self.prev_word_start as i32) - 1;
+        prev_len != 1 || self.depth != 1
+    }
+
+    #[inline]
+    fn should_be_filtered_by_safety_net_for_bigram(&self) -> bool {
+        let prev_len = (self.prev_words_len as i32) - (self.prev_word_start as i32) - 1;
+        !(self.depth > 0 && (self.depth != 1 || prev_len != 1))
+    }
+
+    #[inline]
+    fn is_first_char_uppercase(&self) -> bool {
+        is_ascii_upper(self.current_word_cp_at(0))
+    }
+
+    #[inline]
+    fn is_completion(&self, input_size: i32) -> bool {
+        self.input_index >= input_size
+    }
+
+    #[inline]
+    fn can_do_look_ahead_correction(&self, input_size: i32) -> bool {
+        self.input_index < input_size - 1
+    }
+
+    #[inline]
+    fn is_total_input_size_exceeding_limit(&self) -> bool {
+        self.total_cp_count() > MAX_WORD_LENGTH - 3
+    }
+
+    #[inline]
+    fn has_matched_or_proximity_code_points(&self) -> bool {
+        (self.edit_correction_count + self.completion_count) < (self.depth as i32)
+    }
+
+    #[inline]
+    fn normalized_spatial_distance(&self) -> f32 {
+        self.spatial_distance / ((self.input_index + 1) as f32)
+    }
+
+    #[inline]
+    fn compound_distance(&self, weight: f32) -> f32 {
+        self.spatial_distance + self.language_distance * weight
+    }
+
+    #[inline]
+    fn is_in_digraph(&self) -> bool {
+        self.digraph_index != NOT_A_DIGRAPH_INDEX
+    }
+
+    #[inline]
+    fn advance_digraph_index(&mut self) {
+        self.digraph_index = match self.digraph_index {
+            NOT_A_DIGRAPH_INDEX => FIRST_DIGRAPH_CODEPOINT,
+            FIRST_DIGRAPH_CODEPOINT => SECOND_DIGRAPH_CODEPOINT,
+            _ => NOT_A_DIGRAPH_INDEX,
+        };
+    }
+
+    #[inline]
+    fn get_node_code_point(&self) -> i32 {
+        if self.digraph_index == NOT_A_DIGRAPH_INDEX {
+            self.node_cp
+        } else {
+            get_digraph_code_point_for_index(self.node_cp, self.digraph_index)
+        }
+    }
+
+    #[inline]
+    fn can_be_intentional_omission(&self) -> bool {
+        is_intentional_omission_code_point(self.get_node_code_point())
+    }
+
+    #[inline]
+    fn is_zero_cost_omission(&self) -> bool {
+        self.get_node_code_point() == KEYCODE_SINGLE_QUOTE
+    }
+
+    #[inline]
+    fn total_space_count(&self) -> i32 {
+        if !self.has_multiple_words() {
+            0
+        } else {
+            let n = (self.prev_words_len as usize).min(MAX_WORD_LENGTH);
+            get_space_count(&self.output_cps[..n]) as i32
+        }
+    }
+
+    #[inline]
+    fn add_cost(&mut self, spatial_cost: f32, lang_cost: f32, error_type: ErrorType) {
+        self.spatial_distance += spatial_cost;
+        self.language_distance += lang_cost;
+        self.normalized_compound_distance = self.spatial_distance + self.language_distance;
+        self.contained_error_types |= error_type;
+        if is_edit_correction_error(error_type) {
+            self.edit_correction_count += 1;
+        }
+        if is_proximity_correction_error(error_type) {
+            self.proximity_correction_count += 1;
+        }
+        if is_completion_error(error_type) {
+            self.completion_count += 1;
+        }
+    }
+}
+
+/// Bounded priority queue keeping the best `max_size` `RustDicNode`s (worst at top for eviction).
+struct WorstFirstDicNode(RustDicNode);
+
+impl PartialEq for WorstFirstDicNode {
+    fn eq(&self, other: &Self) -> bool {
+        self.0.seq_id == other.0.seq_id
+    }
+}
+
+impl Eq for WorstFirstDicNode {}
+
+impl Ord for WorstFirstDicNode {
+    fn cmp(&self, other: &Self) -> Ordering {
+        // BinaryHeap puts GREATEST at top. We want WORST node at top (matching C++ DicNodePriorityQueue).
+        let c = dic_node_compare_values(
+            self.0.contained_error_types,
+            other.0.contained_error_types,
+            self.0.normalized_compound_distance,
+            other.0.normalized_compound_distance,
+            self.0.current_word_slice(),
+            other.0.current_word_slice(),
+        );
+        if c > 0 {
+            // self is BETTER than other -> self should be LOWER priority in max-heap so worst is popped first
+            Ordering::Less
+        } else if c < 0 {
+            Ordering::Greater
+        } else {
+            // Deterministic tie break
+            other.0.seq_id.cmp(&self.0.seq_id)
+        }
+    }
+}
+
+impl PartialOrd for WorstFirstDicNode {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+struct BoundedDicNodeQueue {
+    max_size: usize,
+    heap: BinaryHeap<WorstFirstDicNode>,
+}
+
+impl BoundedDicNodeQueue {
+    fn new(max_size: usize) -> Self {
+        Self {
+            max_size,
+            heap: BinaryHeap::with_capacity(max_size.min(512)),
+        }
+    }
+
+    fn len(&self) -> usize {
+        self.heap.len()
+    }
+
+    fn push(&mut self, node: RustDicNode) {
+        if self.max_size == 0 {
+            return;
+        }
+        let wrapped = WorstFirstDicNode(node);
+        if self.heap.len() < self.max_size {
+            self.heap.push(wrapped);
+        } else if let Some(worst) = self.heap.peek() {
+            if wrapped < *worst {
+                let _ = self.heap.pop();
+                self.heap.push(wrapped);
+            }
+        }
+    }
+
+    fn pop(&mut self) -> Option<RustDicNode> {
+        self.heap.pop().map(|w| w.0)
+    }
+
+    fn clear_and_resize(&mut self, new_max: usize) {
+        self.max_size = new_max;
+        self.heap.clear();
+    }
+}
+
+struct BigramCache {
+    map: HashMap<i32, HashMap<i32, i32>>,
+}
+
+impl BigramCache {
+    fn new() -> Self {
+        Self {
+            map: HashMap::new(),
+        }
+    }
+
+    fn get_probability(&mut self, dict: &V2DictReader<'_>, prev_word_id: i32, word_id: i32) -> i32 {
+        let Some(node) = dict.read_pt_node(word_id) else {
+            return NOT_A_PROBABILITY;
+        };
+        if node.is_not_a_word() || node.probability == NOT_A_PROBABILITY {
+            return NOT_A_PROBABILITY;
+        }
+        if prev_word_id == NOT_A_WORD_ID {
+            return node.probability;
+        }
+        let entry = self.map.entry(prev_word_id).or_insert_with(|| {
+            let mut m = HashMap::new();
+            for (target_id, encoded_prob) in dict.iterate_bigrams(prev_word_id).into_iter().take(MAX_BIGRAM_MAP_SIZE) {
+                m.insert(target_id, encoded_prob);
+            }
+            m
+        });
+        if let Some(&encoded_bigram_prob) = entry.get(&word_id) {
+            if encoded_bigram_prob != NOT_A_PROBABILITY {
+                return compute_probability_for_bigram(node.probability, encoded_bigram_prob);
+            }
+        }
+        crate::probability_utils::backoff(node.probability)
+    }
+}
+
+/// Complete pure-Rust typing suggestion pass over `V2DictReader` + `BbProximityInfo`.
+#[allow(clippy::too_many_arguments)]
+pub fn v2_suggest_typing(
+    dict: &V2DictReader<'_>,
+    proximity_info: &BbProximityInfo,
+    input_code_points: &[i32],
+    input_xs: &[i32],
+    input_ys: &[i32],
+    prev_word_id: i32,
+    weight_of_lang_vs_spatial: f32,
+    options: RustSuggestOptions,
+) -> BbSuggestionResults {
+    let mut results = BbSuggestionResults::new(options.max_results as i32);
+    let mut prox_state = BbProximityInfoState::new();
+    let input_len = input_code_points.len();
+    let xs_opt = if input_xs.len() >= input_len && input_len > 0 {
+        Some(&input_xs[..input_len])
+    } else {
+        None
+    };
+    let ys_opt = if input_ys.len() >= input_len && input_len > 0 {
+        Some(&input_ys[..input_len])
+    } else {
+        None
+    };
+    prox_state.init_input_params(
+        0,
+        MAX_SPATIAL_DISTANCE,
+        proximity_info,
+        Some(input_code_points),
+        input_len,
+        xs_opt,
+        ys_opt,
+        None,
+        None,
+        false,
+        &dict.header.locale,
+    );
+    let input_size = prox_state.sampled_input_size as i32;
+    if input_size <= 0 {
+        return results;
+    }
+
+    let cache_cap = if dict.body.len() >= DICT_LARGE_CACHE_THRESHOLD {
+        LARGE_PRIORITY_QUEUE_CAPACITY
+    } else {
+        SMALL_PRIORITY_QUEUE_CAPACITY
+    };
+    let max_active = (typing_get_max_cache_size(input_size, options.weight_for_locale) as usize)
+        .min(cache_cap);
+    let mut active = BoundedDicNodeQueue::new(cache_cap);
+    let mut next_active = BoundedDicNodeQueue::new(max_active);
+    let mut terminals = BoundedDicNodeQueue::new(options.max_results.max(MAX_RESULTS));
+    let mut bigram_cache = BigramCache::new();
+    let mut seq_counter: u64 = 1;
+    let mut cur_input_index: i32 = 0;
+
+    let root = RustDicNode::new_root(prev_word_id, seq_counter);
+    seq_counter += 1;
+    active.push(root);
+
+    while active.len() > 0 {
+        while let Some(dic_node) = active.pop() {
+            if dic_node.is_total_input_size_exceeding_limit() {
+                break;
+            }
+            let point0_index = dic_node.input_index;
+            let can_look_ahead = dic_node.can_do_look_ahead_correction(input_size);
+            let is_look_ahead = can_look_ahead && (point0_index == cur_input_index - 1);
+            let is_completion = dic_node.is_completion(input_size);
+
+            if dic_node.is_in_digraph() {
+                let mut child = dic_node;
+                weight_child_node(
+                    dict,
+                    proximity_info,
+                    &prox_state,
+                    input_size,
+                    &mut child,
+                    &mut bigram_cache,
+                );
+                child.advance_digraph_index();
+                process_expanded_node(
+                    dict,
+                    proximity_info,
+                    &prox_state,
+                    input_size,
+                    options,
+                    &mut child,
+                    &mut next_active,
+                    &mut terminals,
+                    &mut bigram_cache,
+                    &mut seq_counter,
+                );
+            } else if is_look_ahead {
+                process_transposition(
+                    dict,
+                    proximity_info,
+                    &prox_state,
+                    input_size,
+                    options,
+                    &dic_node,
+                    &mut next_active,
+                    &mut terminals,
+                    &mut bigram_cache,
+                    &mut seq_counter,
+                );
+                process_insertion(
+                    dict,
+                    proximity_info,
+                    &prox_state,
+                    input_size,
+                    options,
+                    &dic_node,
+                    &mut next_active,
+                    &mut terminals,
+                    &mut bigram_cache,
+                    &mut seq_counter,
+                );
+            } else {
+                let allows_edits =
+                    typing_allows_error_corrections(dic_node.normalized_spatial_distance());
+                if typing_is_space_substitution_terminal(
+                    options.weight_for_locale,
+                    can_look_ahead,
+                    dic_node.is_terminal(),
+                    has_space_proximity(&prox_state, proximity_info, point0_index),
+                ) {
+                    create_next_word_node(
+                        dict,
+                        proximity_info,
+                        &prox_state,
+                        options,
+                        &dic_node,
+                        true,
+                        &mut next_active,
+                        &mut bigram_cache,
+                        &mut seq_counter,
+                    );
+                }
+
+                let children = get_all_child_nodes(dict, &dic_node, &mut seq_counter);
+                for mut child in children {
+                    if is_completion {
+                        weight_child_node(
+                            dict,
+                            proximity_info,
+                            &prox_state,
+                            input_size,
+                            &mut child,
+                            &mut bigram_cache,
+                        );
+                        process_expanded_node(
+                            dict,
+                            proximity_info,
+                            &prox_state,
+                            input_size,
+                            options,
+                            &mut child,
+                            &mut next_active,
+                            &mut terminals,
+                            &mut bigram_cache,
+                            &mut seq_counter,
+                        );
+                        continue;
+                    }
+                    if has_digraph_for_code_point(
+                        dict.header.requires_german_umlaut_processing,
+                        child.get_node_code_point(),
+                    ) {
+                        let mut digraph_node = child.clone();
+                        seq_counter += 1;
+                        digraph_node.seq_id = seq_counter;
+                        digraph_node.advance_digraph_index();
+                        weight_child_node(
+                            dict,
+                            proximity_info,
+                            &prox_state,
+                            input_size,
+                            &mut digraph_node,
+                            &mut bigram_cache,
+                        );
+                        digraph_node.advance_digraph_index();
+                        process_expanded_node(
+                            dict,
+                            proximity_info,
+                            &prox_state,
+                            input_size,
+                            options,
+                            &mut digraph_node,
+                            &mut next_active,
+                            &mut terminals,
+                            &mut bigram_cache,
+                            &mut seq_counter,
+                        );
+                    }
+                    let typed_primary = if point0_index >= 0 {
+                        prox_state.get_primary_code_point_at(point0_index as usize)
+                    } else {
+                        -1
+                    };
+                    if typing_is_omission(
+                        allows_edits,
+                        child.can_be_intentional_omission(),
+                        is_completion,
+                        dic_node.can_be_intentional_omission(),
+                        child.get_node_code_point(),
+                        typed_primary,
+                    ) {
+                        let omission_parent = child.clone();
+                        process_omission(
+                            dict,
+                            proximity_info,
+                            &prox_state,
+                            input_size,
+                            options,
+                            &omission_parent,
+                            &mut next_active,
+                            &mut terminals,
+                            &mut bigram_cache,
+                            &mut seq_counter,
+                        );
+                    }
+                    let prox_type = prox_state
+                        .get_proximity_type(point0_index, child.get_node_code_point(), true)
+                        .0;
+                    match prox_type {
+                        PROX_MATCH_CHAR | PROX_PROXIMITY_CHAR => {
+                            weight_child_node(
+                                dict,
+                                proximity_info,
+                                &prox_state,
+                                input_size,
+                                &mut child,
+                                &mut bigram_cache,
+                            );
+                            process_expanded_node(
+                                dict,
+                                proximity_info,
+                                &prox_state,
+                                input_size,
+                                options,
+                                &mut child,
+                                &mut next_active,
+                                &mut terminals,
+                                &mut bigram_cache,
+                                &mut seq_counter,
+                            );
+                        }
+                        PROX_ADDITIONAL_PROXIMITY_CHAR if allows_edits => {
+                            add_cost_and_forward(
+                                dict,
+                                proximity_info,
+                                &prox_state,
+                                input_size,
+                                CT_ADDITIONAL_PROXIMITY,
+                                Some(&dic_node),
+                                &mut child,
+                                &mut bigram_cache,
+                            );
+                            process_expanded_node(
+                                dict,
+                                proximity_info,
+                                &prox_state,
+                                input_size,
+                                options,
+                                &mut child,
+                                &mut next_active,
+                                &mut terminals,
+                                &mut bigram_cache,
+                                &mut seq_counter,
+                            );
+                        }
+                        PROX_SUBSTITUTION_CHAR if allows_edits => {
+                            add_cost_and_forward(
+                                dict,
+                                proximity_info,
+                                &prox_state,
+                                input_size,
+                                CT_SUBSTITUTION,
+                                Some(&dic_node),
+                                &mut child,
+                                &mut bigram_cache,
+                            );
+                            process_expanded_node(
+                                dict,
+                                proximity_info,
+                                &prox_state,
+                                input_size,
+                                options,
+                                &mut child,
+                                &mut next_active,
+                                &mut terminals,
+                                &mut bigram_cache,
+                                &mut seq_counter,
+                            );
+                        }
+                        _ => {}
+                    }
+                }
+
+                if allows_edits && can_look_ahead {
+                    next_active.push(dic_node);
+                }
+            }
+        }
+
+        core::mem::swap(&mut active, &mut next_active);
+        next_active.clear_and_resize(max_active);
+        if cur_input_index < input_size {
+            cur_input_index += 1;
+        }
+    }
+
+    // Drain terminals in best-first order (matching SuggestionsOutputUtils::outputSuggestions)
+    let mut term_vec = Vec::with_capacity(terminals.len());
+    while let Some(t) = terminals.pop() {
+        term_vec.push(t);
+    }
+    term_vec.reverse();
+
+    let weight_to_use = if weight_of_lang_vs_spatial < 0.0_f32 {
+        1.0_f32
+    } else {
+        weight_of_lang_vs_spatial
+    };
+    results.set_weight(weight_to_use);
+
+    let force_commit_multi_words = input_size >= MIN_LEN_FOR_MULTI_WORD_AUTOCORRECT
+        && term_vec.first().map(|t| t.has_multiple_words()).unwrap_or(false);
+    let boost_exact_matches = dict.header.get_int_attribute("boostExactMatches", 1) != 0;
+
+    for term in &term_vec {
+        let compound_distance = term.compound_distance(weight_to_use);
+        let Some(pt_node) = dict.read_pt_node(term.word_id) else {
+            continue;
+        };
+        let prob = bigram_cache.get_probability(dict, term.prev_word_id, term.word_id);
+        let output_flags = compute_output_type_flags(
+            pt_node.is_possibly_offensive(),
+            term.contained_error_types,
+            boost_exact_matches,
+        );
+        let is_valid = !pt_node.is_not_a_word();
+        let blocked = should_block_word(
+            options.block_offensive_words,
+            pt_node.is_possibly_offensive(),
+            term.contained_error_types,
+            true,
+        );
+        let final_score = typing_calculate_final_score(
+            compound_distance,
+            input_size,
+            term.contained_error_types,
+            force_commit_multi_words && term.has_multiple_words(),
+            boost_exact_matches,
+            prob == 0,
+        );
+        let total_len = term.total_cp_count().min(MAX_WORD_LENGTH);
+        if is_valid && !blocked {
+            let space_idx = if term.second_word_first_input_index == NOT_AN_INDEX {
+                NOT_AN_INDEX
+            } else {
+                prox_state
+                    .sampled_input_indices
+                    .get(term.second_word_first_input_index as usize)
+                    .copied()
+                    .unwrap_or(0)
+            };
+            let confidence = compute_first_word_confidence(
+                term.total_space_count(),
+                total_len as i32,
+                term.normalized_compound_distance_after_first_word,
+            );
+            results.add_suggestion(
+                &term.output_cps[..total_len],
+                final_score,
+                KIND_CORRECTION | output_flags,
+                space_idx,
+                confidence,
+            );
+        }
+        if !term.has_multiple_words() {
+            let same_as_typed = prox_state.same_as_typed(&term.output_cps[..term.depth as usize]);
+            for (target_cps, shortcut_prob) in dict.get_shortcuts(term.word_id) {
+                let is_whitelist = shortcut_prob == 15;
+                let (sc_score, sc_kind) =
+                    compute_shortcut_score_and_kind(final_score, is_whitelist, same_as_typed);
+                results.add_suggestion(
+                    &target_cps,
+                    sc_score,
+                    sc_kind,
+                    NOT_AN_INDEX,
+                    crate::defines::NOT_A_FIRST_WORD_CONFIDENCE,
+                );
+            }
+        }
+    }
+
+    results
+}
+
+/// Pure-Rust next-word prediction over `V2DictReader` (matching `Dictionary::getPredictions`).
+pub fn v2_predict_next_words(
+    dict: &V2DictReader<'_>,
+    prev_word: &[i32],
+    max_results: usize,
+) -> BbSuggestionResults {
+    let mut results = BbSuggestionResults::new(max_results as i32);
+    if prev_word.is_empty() {
+        return results;
+    }
+    let mut prev_word_id = dict.get_word_id(prev_word, false);
+    if prev_word_id == NOT_A_WORD_ID {
+        prev_word_id = dict.get_word_id(prev_word, true);
+    }
+    if prev_word_id == NOT_A_WORD_ID {
+        return results;
+    }
+    for (target_id, encoded_prob) in dict.iterate_bigrams(prev_word_id) {
+        if target_id == NOT_A_WORD_ID || encoded_prob == NOT_A_PROBABILITY {
+            continue;
+        }
+        let Some((cps, unigram_prob)) = dict.get_code_points_and_probability(target_id) else {
+            continue;
+        };
+        if unigram_prob == NOT_A_PROBABILITY {
+            continue;
+        }
+        let combined = compute_probability_for_bigram(unigram_prob, encoded_prob);
+        if combined != NOT_A_PROBABILITY {
+            results.add_prediction(&cps, combined);
+        }
+    }
+    results
+}
+
+/// Pure-Rust `DictionaryUtils::getMaxProbabilityOfExactMatches` over `V2DictReader`.
+pub fn v2_max_probability_of_exact_matches(dict: &V2DictReader<'_>, word: &[i32]) -> i32 {
+    if word.is_empty() {
+        return NOT_A_PROBABILITY;
+    }
+    let mut seq = 1u64;
+    let mut current = vec![RustDicNode::new_root(NOT_A_WORD_ID, seq)];
+    let mut next = Vec::new();
+
+    for &cp in word {
+        let base_lower = to_base_lower_case(cp);
+        for node in &current {
+            if node.is_in_digraph() && node.get_node_code_point() == base_lower {
+                let mut cloned = node.clone();
+                cloned.advance_digraph_index();
+                next.push(cloned);
+                continue;
+            }
+            exact_match_expand_children(dict, base_lower, node, &mut next, &mut seq);
+        }
+        current.clear();
+        core::mem::swap(&mut current, &mut next);
+    }
+
+    let mut max_prob = NOT_A_PROBABILITY;
+    for node in &current {
+        if !node.is_terminal() {
+            continue;
+        }
+        if let Some(pt) = dict.read_pt_node(node.word_id) {
+            if !pt.is_not_a_word() && pt.probability > max_prob {
+                max_prob = pt.probability;
+            }
+        }
+    }
+    max_prob
+}
+
+fn exact_match_expand_children(
+    dict: &V2DictReader<'_>,
+    input_base_lower: i32,
+    parent: &RustDicNode,
+    out: &mut Vec<RustDicNode>,
+    seq: &mut u64,
+) {
+    let children = get_all_child_nodes(dict, parent, seq);
+    for mut child in children {
+        let code_point = to_base_lower_case(child.get_node_code_point());
+        if input_base_lower == code_point {
+            out.push(child.clone());
+        }
+        if child.can_be_intentional_omission() {
+            exact_match_expand_children(dict, input_base_lower, &child, out, seq);
+        }
+        if has_digraph_for_code_point(
+            dict.header.requires_german_umlaut_processing,
+            child.get_node_code_point(),
+        ) {
+            child.advance_digraph_index();
+            if child.get_node_code_point() == input_base_lower {
+                child.advance_digraph_index();
+                out.push(child);
+            }
+        }
+    }
+}
+
+fn has_space_proximity(
+    prox_state: &BbProximityInfoState,
+    proximity_info: &BbProximityInfo,
+    index: i32,
+) -> bool {
+    if index < 0 {
+        return false;
+    }
+    let idx = index as usize;
+    let (Some(&x), Some(&y)) = (
+        prox_state.sampled_input_xs.get(idx),
+        prox_state.sampled_input_ys.get(idx),
+    ) else {
+        return false;
+    };
+    proximity_info.has_space_proximity(x, y)
+}
+
+fn get_all_child_nodes(
+    dict: &V2DictReader<'_>,
+    dic_node: &RustDicNode,
+    seq_counter: &mut u64,
+) -> Vec<RustDicNode> {
+    if dic_node.is_total_input_size_exceeding_limit() {
+        return Vec::new();
+    }
+    if !dic_node.is_leaving_node() {
+        *seq_counter += 1;
+        return vec![dic_node.passing_child(*seq_counter)];
+    }
+    let pt_nodes = dict.read_children_nodes(dic_node.children_pos);
+    let mut out = Vec::with_capacity(pt_nodes.len());
+    for pt in &pt_nodes {
+        *seq_counter += 1;
+        out.push(dic_node.pt_child(pt, *seq_counter));
+    }
+    out
+}
+
+fn is_proximity_dic_node(prox_state: &BbProximityInfoState, node: &RustDicNode) -> bool {
+    let idx = node.input_index;
+    if idx < 0 {
+        return true;
+    }
+    let primary = to_base_lower_case(prox_state.get_primary_code_point_at(idx as usize));
+    let node_char = to_base_lower_case(node.get_node_code_point());
+    primary != node_char
+}
+
+#[allow(clippy::too_many_arguments)]
+fn add_cost_and_forward(
+    dict: &V2DictReader<'_>,
+    proximity_info: &BbProximityInfo,
+    prox_state: &BbProximityInfoState,
+    input_size: i32,
+    correction_type: i32,
+    parent: Option<&RustDicNode>,
+    node: &mut RustDicNode,
+    bigram_cache: &mut BigramCache,
+) {
+    let spatial_cost = match correction_type {
+        CT_OMISSION => {
+            if let Some(p) = parent {
+                typing_omission_cost(
+                    p.is_zero_cost_omission(),
+                    p.can_be_intentional_omission(),
+                    node.node_cp == p.node_cp,
+                    node.depth as i32,
+                )
+            } else {
+                0.0_f32
+            }
+        }
+        CT_ADDITIONAL_PROXIMITY => {
+            ADDITIONAL_PROXIMITY_COST + compute_matched_cost(proximity_info, prox_state, node)
+        }
+        CT_SUBSTITUTION => {
+            SUBSTITUTION_COST + compute_matched_cost(proximity_info, prox_state, node)
+        }
+        CT_NEW_WORD_SPACE_OMISSION => {
+            typing_space_omission_cost(dict.header.multiple_word_cost_multiplier)
+        }
+        CT_MATCH => compute_matched_cost(proximity_info, prox_state, node),
+        CT_COMPLETION => typing_completion_cost(node.input_index, input_size),
+        CT_TERMINAL => typing_terminal_spatial_cost(
+            node.has_multiple_words(),
+            node.proximity_correction_count,
+            node.edit_correction_count,
+        ),
+        CT_TERMINAL_INSERTION => typing_terminal_insertion_cost(node.input_index, input_size),
+        CT_NEW_WORD_SPACE_SUBSTITUTION => {
+            let dist = if node.input_index >= 0 {
+                prox_state.get_point_to_key_length(
+                    proximity_info,
+                    node.input_index,
+                    KEYCODE_SPACE,
+                )
+            } else {
+                MAX_VALUE_FOR_WEIGHTING as f32
+            };
+            typing_space_substitution_cost(dist, dict.header.multiple_word_cost_multiplier)
+        }
+        CT_INSERTION => {
+            if let Some(p) = parent {
+                let inserted_idx = p.input_index;
+                let prev_cp = if inserted_idx >= 0 {
+                    prox_state.get_primary_code_point_at(inserted_idx as usize)
+                } else {
+                    -1
+                };
+                let same_cp = prev_cp == node.get_node_code_point();
+                let adj = prox_state.exists_adjacent_proximity_chars(inserted_idx);
+                let dist = if inserted_idx + 1 >= 0 {
+                    prox_state.get_point_to_key_length(
+                        proximity_info,
+                        inserted_idx + 1,
+                        to_base_lower_case(node.get_node_code_point()),
+                    )
+                } else {
+                    0.0_f32
+                };
+                typing_insertion_cost(same_cp, adj, dist, node.depth as i32)
+            } else {
+                0.0_f32
+            }
+        }
+        CT_TRANSPOSITION => {
+            if let Some(p) = parent {
+                let p_idx = p.input_index;
+                let dist1 = if p_idx + 1 >= 0 {
+                    prox_state.get_point_to_key_length(
+                        proximity_info,
+                        p_idx + 1,
+                        to_base_lower_case(p.get_node_code_point()),
+                    )
+                } else {
+                    0.0_f32
+                };
+                let dist2 = if p_idx >= 0 {
+                    prox_state.get_point_to_key_length(
+                        proximity_info,
+                        p_idx,
+                        to_base_lower_case(node.get_node_code_point()),
+                    )
+                } else {
+                    0.0_f32
+                };
+                typing_transposition_cost(dist1, dist2)
+            } else {
+                0.0_f32
+            }
+        }
+        _ => 0.0_f32,
+    };
+
+    let lang_cost = match correction_type {
+        CT_NEW_WORD_SPACE_OMISSION | CT_NEW_WORD_SPACE_SUBSTITUTION => {
+            if let Some(p) = parent {
+                compute_bigram_improbability(dict, p, bigram_cache) * DISTANCE_WEIGHT_LANGUAGE
+            } else {
+                0.0_f32
+            }
+        }
+        CT_TERMINAL => {
+            let improb = compute_bigram_improbability(dict, node, bigram_cache);
+            typing_terminal_language_cost(improb)
+        }
+        _ => 0.0_f32,
+    };
+
+    let primary_cp = if node.input_index >= 0 {
+        prox_state.get_primary_code_point_at(node.input_index as usize)
+    } else {
+        -1
+    };
+    let key_idx = proximity_info.get_key_index_of(primary_cp);
+    let err_type = typing_error_type(
+        correction_type,
+        is_proximity_dic_node(prox_state, node),
+        node.is_in_digraph(),
+        primary_cp,
+        node.get_node_code_point(),
+        key_idx,
+        parent.map(|p| p.can_be_intentional_omission()).unwrap_or(false),
+    );
+
+    node.input_index += weighting_forward_input_count(correction_type);
+    node.add_cost(spatial_cost, lang_cost, err_type);
+    if correction_type == CT_NEW_WORD_SPACE_OMISSION
+        && node.normalized_compound_distance_after_first_word >= MAX_VALUE_FOR_WEIGHTING as f32
+    {
+        node.normalized_compound_distance_after_first_word = node.normalized_compound_distance;
+    }
+}
+
+fn compute_matched_cost(
+    proximity_info: &BbProximityInfo,
+    prox_state: &BbProximityInfoState,
+    node: &RustDicNode,
+) -> f32 {
+    let point_idx = node.input_index;
+    let norm_sq_len = if point_idx >= 0 {
+        prox_state.get_point_to_key_length(
+            proximity_info,
+            point_idx,
+            to_base_lower_case(node.get_node_code_point()),
+        )
+    } else {
+        0.0_f32
+    };
+    typing_matched_cost(
+        prox_state.touch_position_correction_enabled,
+        norm_sq_len,
+        point_idx,
+        is_proximity_dic_node(prox_state, node),
+        node.proximity_correction_count,
+        node.depth as i32,
+        node.has_multiple_words(),
+        node.is_first_char_uppercase(),
+    )
+}
+
+fn compute_bigram_improbability(
+    dict: &V2DictReader<'_>,
+    node: &RustDicNode,
+    bigram_cache: &mut BigramCache,
+) -> f32 {
+    let pt = dict.read_pt_node(node.word_id);
+    let is_not_a_word = pt.as_ref().map(|p| p.is_not_a_word()).unwrap_or(true);
+    let prob = bigram_cache.get_probability(dict, node.prev_word_id, node.word_id);
+    bigram_node_improbability(
+        node.has_multiple_words(),
+        node.is_valid_multiple_word(),
+        prob,
+        false,
+        is_not_a_word,
+    )
+}
+
+fn weight_child_node(
+    dict: &V2DictReader<'_>,
+    proximity_info: &BbProximityInfo,
+    prox_state: &BbProximityInfoState,
+    input_size: i32,
+    node: &mut RustDicNode,
+    bigram_cache: &mut BigramCache,
+) {
+    let ct = if node.is_completion(input_size) {
+        CT_COMPLETION
+    } else {
+        CT_MATCH
+    };
+    add_cost_and_forward(
+        dict,
+        proximity_info,
+        prox_state,
+        input_size,
+        ct,
+        None,
+        node,
+        bigram_cache,
+    );
+}
+
+#[allow(clippy::too_many_arguments)]
+fn process_terminal_node(
+    dict: &V2DictReader<'_>,
+    proximity_info: &BbProximityInfo,
+    prox_state: &BbProximityInfoState,
+    input_size: i32,
+    node: &RustDicNode,
+    terminals: &mut BoundedDicNodeQueue,
+    bigram_cache: &mut BigramCache,
+) {
+    if node.compound_distance(1.0_f32) >= MAX_VALUE_FOR_WEIGHTING as f32 {
+        return;
+    }
+    if !node.is_terminal()
+        || node.should_be_filtered_by_safety_net_for_bigram()
+        || !node.has_matched_or_proximity_code_points()
+    {
+        return;
+    }
+    let mut term = node.clone();
+    if term.input_index < input_size {
+        add_cost_and_forward(
+            dict,
+            proximity_info,
+            prox_state,
+            input_size,
+            CT_TERMINAL_INSERTION,
+            None,
+            &mut term,
+            bigram_cache,
+        );
+    }
+    add_cost_and_forward(
+        dict,
+        proximity_info,
+        prox_state,
+        input_size,
+        CT_TERMINAL,
+        None,
+        &mut term,
+        bigram_cache,
+    );
+    terminals.push(term);
+}
+
+#[allow(clippy::too_many_arguments)]
+fn process_expanded_node(
+    dict: &V2DictReader<'_>,
+    proximity_info: &BbProximityInfo,
+    prox_state: &BbProximityInfoState,
+    input_size: i32,
+    options: RustSuggestOptions,
+    node: &mut RustDicNode,
+    next_active: &mut BoundedDicNodeQueue,
+    terminals: &mut BoundedDicNodeQueue,
+    bigram_cache: &mut BigramCache,
+    seq_counter: &mut u64,
+) {
+    process_terminal_node(
+        dict,
+        proximity_info,
+        prox_state,
+        input_size,
+        node,
+        terminals,
+        bigram_cache,
+    );
+    if node.compound_distance(1.0_f32) < MAX_VALUE_FOR_WEIGHTING as f32 {
+        if typing_is_space_omission_terminal(
+            options.weight_for_locale,
+            node.is_completion(input_size),
+            node.is_terminal(),
+            node.input_index,
+            input_size,
+            node.is_total_input_size_exceeding_limit(),
+            node.should_be_filtered_by_safety_net_for_bigram(),
+        ) {
+            create_next_word_node(
+                dict,
+                proximity_info,
+                prox_state,
+                options,
+                node,
+                false,
+                next_active,
+                bigram_cache,
+                seq_counter,
+            );
+        }
+        let allows_look_ahead = !(node.has_multiple_words() && node.is_completion(input_size));
+        if node.has_children() && allows_look_ahead {
+            next_active.push(node.clone());
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn process_omission(
+    dict: &V2DictReader<'_>,
+    proximity_info: &BbProximityInfo,
+    prox_state: &BbProximityInfoState,
+    input_size: i32,
+    options: RustSuggestOptions,
+    parent: &RustDicNode,
+    next_active: &mut BoundedDicNodeQueue,
+    terminals: &mut BoundedDicNodeQueue,
+    bigram_cache: &mut BigramCache,
+    seq_counter: &mut u64,
+) {
+    let children = get_all_child_nodes(dict, parent, seq_counter);
+    for mut child in children {
+        add_cost_and_forward(
+            dict,
+            proximity_info,
+            prox_state,
+            input_size,
+            CT_OMISSION,
+            Some(parent),
+            &mut child,
+            bigram_cache,
+        );
+        weight_child_node(
+            dict,
+            proximity_info,
+            prox_state,
+            input_size,
+            &mut child,
+            bigram_cache,
+        );
+        let prox_type = prox_state
+            .get_proximity_type(parent.input_index, child.get_node_code_point(), true)
+            .0;
+        if prox_type != PROX_MATCH_CHAR && prox_type != PROX_PROXIMITY_CHAR {
+            continue;
+        }
+        process_expanded_node(
+            dict,
+            proximity_info,
+            prox_state,
+            input_size,
+            options,
+            &mut child,
+            next_active,
+            terminals,
+            bigram_cache,
+            seq_counter,
+        );
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn process_insertion(
+    dict: &V2DictReader<'_>,
+    proximity_info: &BbProximityInfo,
+    prox_state: &BbProximityInfoState,
+    input_size: i32,
+    options: RustSuggestOptions,
+    parent: &RustDicNode,
+    next_active: &mut BoundedDicNodeQueue,
+    terminals: &mut BoundedDicNodeQueue,
+    bigram_cache: &mut BigramCache,
+    seq_counter: &mut u64,
+) {
+    let point_idx = parent.input_index;
+    if point_idx + 1 < 0 {
+        return;
+    }
+    let next_primary = prox_state.get_primary_code_point_at((point_idx + 1) as usize);
+    let children = get_all_child_nodes(dict, parent, seq_counter);
+    for mut child in children {
+        if next_primary != child.get_node_code_point() {
+            continue;
+        }
+        add_cost_and_forward(
+            dict,
+            proximity_info,
+            prox_state,
+            input_size,
+            CT_INSERTION,
+            Some(parent),
+            &mut child,
+            bigram_cache,
+        );
+        process_expanded_node(
+            dict,
+            proximity_info,
+            prox_state,
+            input_size,
+            options,
+            &mut child,
+            next_active,
+            terminals,
+            bigram_cache,
+            seq_counter,
+        );
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn process_transposition(
+    dict: &V2DictReader<'_>,
+    proximity_info: &BbProximityInfo,
+    prox_state: &BbProximityInfoState,
+    input_size: i32,
+    options: RustSuggestOptions,
+    parent: &RustDicNode,
+    next_active: &mut BoundedDicNodeQueue,
+    terminals: &mut BoundedDicNodeQueue,
+    bigram_cache: &mut BigramCache,
+    seq_counter: &mut u64,
+) {
+    let point_idx = parent.input_index;
+    if point_idx < 0 {
+        return;
+    }
+    let children1 = get_all_child_nodes(dict, parent, seq_counter);
+    for child1 in &children1 {
+        let matched1 = prox_state
+            .get_proximity_type(point_idx + 1, child1.get_node_code_point(), true)
+            .0;
+        if matched1 != PROX_MATCH_CHAR && matched1 != PROX_PROXIMITY_CHAR {
+            continue;
+        }
+        if !child1.has_children() {
+            continue;
+        }
+        let children2 = get_all_child_nodes(dict, child1, seq_counter);
+        for mut child2 in children2 {
+            let matched2 = prox_state
+                .get_proximity_type(point_idx, child2.get_node_code_point(), true)
+                .0;
+            if matched2 != PROX_MATCH_CHAR && matched2 != PROX_PROXIMITY_CHAR {
+                continue;
+            }
+            add_cost_and_forward(
+                dict,
+                proximity_info,
+                prox_state,
+                input_size,
+                CT_TRANSPOSITION,
+                Some(child1),
+                &mut child2,
+                bigram_cache,
+            );
+            process_expanded_node(
+                dict,
+                proximity_info,
+                prox_state,
+                input_size,
+                options,
+                &mut child2,
+                next_active,
+                terminals,
+                bigram_cache,
+                seq_counter,
+            );
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn create_next_word_node(
+    dict: &V2DictReader<'_>,
+    proximity_info: &BbProximityInfo,
+    prox_state: &BbProximityInfoState,
+    options: RustSuggestOptions,
+    node: &RustDicNode,
+    space_substitution: bool,
+    next_active: &mut BoundedDicNodeQueue,
+    bigram_cache: &mut BigramCache,
+    seq_counter: &mut u64,
+) {
+    let Some(pt) = dict.read_pt_node(node.word_id) else {
+        return;
+    };
+    if should_block_word(
+        options.block_offensive_words,
+        pt.is_possibly_offensive(),
+        node.contained_error_types,
+        false,
+    ) {
+        return;
+    }
+    let prob = bigram_cache.get_probability(dict, node.prev_word_id, node.word_id);
+    if !typing_is_good_to_traverse_next_word(
+        node.depth as i32,
+        node.is_first_char_uppercase(),
+        prob,
+    ) {
+        return;
+    }
+    *seq_counter += 1;
+    let mut new_node = RustDicNode::new_root_with_prev_word(node, *seq_counter);
+    let ct = if space_substitution {
+        CT_NEW_WORD_SPACE_SUBSTITUTION
+    } else {
+        CT_NEW_WORD_SPACE_OMISSION
+    };
+    add_cost_and_forward(
+        dict,
+        proximity_info,
+        prox_state,
+        prox_state.sampled_input_size as i32,
+        ct,
+        Some(node),
+        &mut new_node,
+        bigram_cache,
+    );
+    if new_node.compound_distance(1.0_f32) < MAX_VALUE_FOR_WEIGHTING as f32 {
+        next_active.push(new_node);
+    }
+}
+
+// ---------- Panic-free C ABI FFI ----------
+
+#[no_mangle]
+#[allow(clippy::too_many_arguments)]
+pub extern "C" fn bb_v2_suggest_typing(
+    dict_bytes: *const u8,
+    dict_len: usize,
+    proximity_info: *const BbProximityInfo,
+    input_code_points: *const i32,
+    input_xs: *const i32,
+    input_ys: *const i32,
+    input_size: i32,
+    prev_word_id: i32,
+    weight_of_lang_vs_spatial: f32,
+    block_offensive_words: bool,
+    weight_for_locale: f32,
+    max_results: i32,
+) -> *mut BbSuggestionResults {
+    let cap = max_results.max(0);
+    if dict_bytes.is_null() || dict_len == 0 || input_size <= 0 || input_code_points.is_null() {
+        return Box::into_raw(Box::new(BbSuggestionResults::new(cap)));
+    }
+    let Some(pinfo) = (unsafe { proximity_info.as_ref() }) else {
+        return Box::into_raw(Box::new(BbSuggestionResults::new(cap)));
+    };
+    let bytes = unsafe { core::slice::from_raw_parts(dict_bytes, dict_len) };
+    let Some(dict) = V2DictReader::from_bytes(bytes) else {
+        return Box::into_raw(Box::new(BbSuggestionResults::new(cap)));
+    };
+    let n = input_size as usize;
+    let cps = unsafe { core::slice::from_raw_parts(input_code_points, n) };
+    let xs = if input_xs.is_null() {
+        &[][..]
+    } else {
+        unsafe { core::slice::from_raw_parts(input_xs, n) }
+    };
+    let ys = if input_ys.is_null() {
+        &[][..]
+    } else {
+        unsafe { core::slice::from_raw_parts(input_ys, n) }
+    };
+    let opts = RustSuggestOptions {
+        block_offensive_words,
+        weight_for_locale,
+        max_results: cap as usize,
+    };
+    let res = v2_suggest_typing(
+        &dict,
+        pinfo,
+        cps,
+        xs,
+        ys,
+        prev_word_id,
+        weight_of_lang_vs_spatial,
+        opts,
+    );
+    Box::into_raw(Box::new(res))
+}
+
+#[no_mangle]
+pub extern "C" fn bb_v2_predict_next_words(
+    dict_bytes: *const u8,
+    dict_len: usize,
+    prev_word: *const i32,
+    prev_word_len: i32,
+    max_results: i32,
+) -> *mut BbSuggestionResults {
+    let cap = max_results.max(0);
+    if dict_bytes.is_null() || dict_len == 0 || prev_word.is_null() || prev_word_len <= 0 {
+        return Box::into_raw(Box::new(BbSuggestionResults::new(cap)));
+    }
+    let bytes = unsafe { core::slice::from_raw_parts(dict_bytes, dict_len) };
+    let Some(dict) = V2DictReader::from_bytes(bytes) else {
+        return Box::into_raw(Box::new(BbSuggestionResults::new(cap)));
+    };
+    let word = unsafe { core::slice::from_raw_parts(prev_word, prev_word_len as usize) };
+    let res = v2_predict_next_words(&dict, word, cap as usize);
+    Box::into_raw(Box::new(res))
+}
+
+#[no_mangle]
+pub extern "C" fn bb_v2_max_probability_of_exact_matches(
+    dict_bytes: *const u8,
+    dict_len: usize,
+    word: *const i32,
+    word_len: i32,
+) -> i32 {
+    if dict_bytes.is_null() || dict_len == 0 || word.is_null() || word_len <= 0 {
+        return NOT_A_PROBABILITY;
+    }
+    let bytes = unsafe { core::slice::from_raw_parts(dict_bytes, dict_len) };
+    let Some(dict) = V2DictReader::from_bytes(bytes) else {
+        return NOT_A_PROBABILITY;
+    };
+    let cps = unsafe { core::slice::from_raw_parts(word, word_len as usize) };
+    v2_max_probability_of_exact_matches(&dict, cps)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::defines::MAX_PROXIMITY_CHARS_SIZE;
+
+    fn build_qwerty_proximity() -> BbProximityInfo {
+        let rows: [&str; 3] = ["qwertyuiop", "asdfghjkl", "zxcvbnm"];
+        let kw = 100;
+        let kh = 100;
+        let mut xs = Vec::new();
+        let mut ys = Vec::new();
+        let mut ws = Vec::new();
+        let mut hs = Vec::new();
+        let mut codes = Vec::new();
+        for (r, row) in rows.iter().enumerate() {
+            let x_off = match r {
+                0 => 0,
+                1 => 50,
+                _ => 150,
+            };
+            for (c, ch) in row.chars().enumerate() {
+                xs.push(x_off + (c as i32) * kw);
+                ys.push((r as i32) * kh);
+                ws.push(kw);
+                hs.push(kh);
+                codes.push(ch as i32);
+            }
+        }
+        // Add space key at bottom
+        xs.push(200);
+        ys.push(300);
+        ws.push(600);
+        hs.push(100);
+        codes.push(KEYCODE_SPACE);
+
+        let key_count = codes.len();
+        let grid_w = 10;
+        let grid_h = 4;
+        let mut prox_chars = vec![-1i32; grid_w * grid_h * MAX_PROXIMITY_CHARS_SIZE];
+        for gy in 0..grid_h {
+            for gx in 0..grid_w {
+                let cx = gx as i32 * 100 + 50;
+                let cy = gy as i32 * 100 + 50;
+                let mut dists: Vec<(i64, i32)> = (0..key_count)
+                    .map(|k| {
+                        let kx = xs[k] + ws[k] / 2;
+                        let ky = ys[k] + hs[k] / 2;
+                        let d2 = ((cx - kx) as i64).pow(2) + ((cy - ky) as i64).pow(2);
+                        (d2, codes[k])
+                    })
+                    .collect();
+                dists.sort_by_key(|&(d, _)| d);
+                let base = (gy * grid_w + gx) * MAX_PROXIMITY_CHARS_SIZE;
+                for (slot, &(_, cp)) in dists.iter().take(6).enumerate() {
+                    prox_chars[base + slot] = cp;
+                }
+            }
+        }
+
+        BbProximityInfo::new(
+            1000,
+            400,
+            grid_w as i32,
+            grid_h as i32,
+            kw,
+            kh,
+            &prox_chars,
+            key_count as i32,
+            Some(&xs),
+            Some(&ys),
+            Some(&ws),
+            Some(&hs),
+            Some(&codes),
+            None,
+            None,
+            None,
+        )
+    }
+
+    fn key_coords_for_word(info: &BbProximityInfo, word: &str) -> (Vec<i32>, Vec<i32>, Vec<i32>) {
+        let mut cps = Vec::new();
+        let mut xs = Vec::new();
+        let mut ys = Vec::new();
+        for ch in word.chars() {
+            let cp = ch as i32;
+            cps.push(cp);
+            let k = info.get_key_index_of(cp);
+            if k >= 0 {
+                let idx = k as usize;
+                xs.push(info.key_x_coords[idx] + info.key_widths[idx] / 2);
+                ys.push(info.key_y_coords[idx] + info.key_heights[idx] / 2);
+            } else {
+                xs.push(-1);
+                ys.push(-1);
+            }
+        }
+        (cps, xs, ys)
+    }
+
+    #[test]
+    fn real_main_id_dict_typing_suggestions_autocorrect_and_predictions() {
+        let manifest_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        let dict_path = manifest_dir.join("../../app/src/main/assets/dicts/main_id.dict");
+        let bytes = std::fs::read(&dict_path).expect("main_id.dict must exist");
+        let dict = V2DictReader::from_bytes(&bytes).expect("valid v202 dict");
+        let pinfo = build_qwerty_proximity();
+        let opts = RustSuggestOptions::default();
+
+        // 1. Exact word "selamat"
+        let (cps, xs, ys) = key_coords_for_word(&pinfo, "selamat");
+        let res = v2_suggest_typing(&dict, &pinfo, &cps, &xs, &ys, NOT_A_WORD_ID, -1.0, opts)
+            .into_sorted_best_first();
+        assert!(!res.is_empty());
+        assert_eq!(res[0].as_string(), "selamat");
+
+        // 2. Omission typo "selmat" -> should autocorrect to "selamat"
+        let (cps, xs, ys) = key_coords_for_word(&pinfo, "selmat");
+        let res = v2_suggest_typing(&dict, &pinfo, &cps, &xs, &ys, NOT_A_WORD_ID, -1.0, opts)
+            .into_sorted_best_first();
+        assert!(
+            res.iter().take(3).any(|w| w.as_string() == "selamat"),
+            "expected 'selamat' in top 3 for 'selmat', got {:?}",
+            res.iter().take(5).map(|w| w.as_string()).collect::<Vec<_>>()
+        );
+
+        // 3. Transposition typo "selmaat" -> should suggest "selamat"
+        let (cps, xs, ys) = key_coords_for_word(&pinfo, "selmaat");
+        let res = v2_suggest_typing(&dict, &pinfo, &cps, &xs, &ys, NOT_A_WORD_ID, -1.0, opts)
+            .into_sorted_best_first();
+        assert!(
+            res.iter().take(3).any(|w| w.as_string() == "selamat"),
+            "expected 'selamat' in top 3 for 'selmaat', got {:?}",
+            res.iter().take(5).map(|w| w.as_string()).collect::<Vec<_>>()
+        );
+
+        // 4. Insertion typo "selaamat" -> should suggest "selamat"
+        let (cps, xs, ys) = key_coords_for_word(&pinfo, "selaamat");
+        let res = v2_suggest_typing(&dict, &pinfo, &cps, &xs, &ys, NOT_A_WORD_ID, -1.0, opts)
+            .into_sorted_best_first();
+        assert!(
+            res.iter().take(3).any(|w| w.as_string() == "selamat"),
+            "expected 'selamat' in top 3 for 'selaamat', got {:?}",
+            res.iter().take(5).map(|w| w.as_string()).collect::<Vec<_>>()
+        );
+
+        // 5. Prefix completion "indones" -> should suggest "indonesia"
+        let (cps, xs, ys) = key_coords_for_word(&pinfo, "indones");
+        let res = v2_suggest_typing(&dict, &pinfo, &cps, &xs, &ys, NOT_A_WORD_ID, -1.0, opts)
+            .into_sorted_best_first();
+        assert!(
+            res.iter().take(5).any(|w| w.as_string().to_lowercase() == "indonesia"),
+            "expected 'indonesia' for prefix 'indones', got {:?}",
+            res.iter().take(5).map(|w| w.as_string()).collect::<Vec<_>>()
+        );
+
+        // 6. Multi-word space omission "terimakasih" -> should suggest "terima kasih"
+        let (cps, xs, ys) = key_coords_for_word(&pinfo, "terimakasih");
+        let res = v2_suggest_typing(&dict, &pinfo, &cps, &xs, &ys, NOT_A_WORD_ID, -1.0, opts)
+            .into_sorted_best_first();
+        assert!(
+            res.iter().take(5).any(|w| w.as_string() == "terima kasih"),
+            "expected 'terima kasih' for 'terimakasih', got {:?}",
+            res.iter().take(5).map(|w| w.as_string()).collect::<Vec<_>>()
+        );
+
+        // 7. Next-word prediction after "terima" -> "kasih"
+        let terima_cps: Vec<i32> = "terima".chars().map(|c| c as i32).collect();
+        let preds = v2_predict_next_words(&dict, &terima_cps, MAX_RESULTS).into_sorted_best_first();
+        assert!(
+            preds.iter().take(5).any(|w| w.as_string() == "kasih"),
+            "expected 'kasih' after 'terima', got {:?}",
+            preds.iter().take(5).map(|w| w.as_string()).collect::<Vec<_>>()
+        );
+
+        // 8. Max probability of exact matches (case-insensitive)
+        let id_upper: Vec<i32> = "SELAMAT".chars().map(|c| c as i32).collect();
+        let p_exact = v2_max_probability_of_exact_matches(&dict, &id_upper);
+        assert!(p_exact > 0, "expected positive exact match probability for SELAMAT");
+    }
+}

@@ -20,7 +20,9 @@
 #include <memory>
 
 #include "defines.h"
+#ifndef BB_NO_JNI
 #include "jni.h"
+#endif
 #include "dictionary/interface/dictionary_header_structure_policy.h"
 #include "dictionary/interface/dictionary_structure_with_buffer_policy.h"
 #include "dictionary/interface/ngram_listener.h"
@@ -62,8 +64,13 @@ class Dictionary {
     static const int KIND_FLAG_EXACT_MATCH_WITH_INTENTIONAL_OMISSION = 0x20000000;
     static const int KIND_FLAG_APPROPRIATE_FOR_AUTOCORRECTION = 0x10000000;
 
+#ifndef BB_NO_JNI
     Dictionary(JNIEnv *env, DictionaryStructureWithBufferPolicy::StructurePolicyPtr
             dictionaryStructureWithBufferPolicy);
+#else
+    explicit Dictionary(DictionaryStructureWithBufferPolicy::StructurePolicyPtr
+            dictionaryStructureWithBufferPolicy);
+#endif
 
     void getSuggestions(ProximityInfo *proximityInfo, DicTraverseSession *traverseSession,
             int *xcoordinates, int *ycoordinates, int *times, int *pointerIds, int *inputCodePoints,
@@ -144,7 +151,9 @@ class Dictionary {
     const SuggestInterfacePtr mGestureSuggest;
     const SuggestInterfacePtr mTypingSuggest;
 
+#ifndef BB_NO_JNI
     void logDictionaryInfo(JNIEnv *const env) const;
+#endif
 };
 } // namespace latinime
 #endif // LATINIME_DICTIONARY_H

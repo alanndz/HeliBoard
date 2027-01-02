@@ -232,6 +232,100 @@ int32_t bb_v2_dict_get_code_points_and_prob(const uint8_t *body, size_t body_len
         int32_t word_id, int32_t max_code_point_count, int32_t *out_code_points,
         int32_t *out_unigram_prob);
 
+/* ---------- Phase 5: Suggestion Policy, Traversal, Scoring, Results & Typing Engine ---------- */
+bool bb_digraph_has_for_code_point(bool requires_german_umlaut, int32_t composite_glyph_cp);
+int32_t bb_digraph_get_code_point_for_index(int32_t composite_glyph_cp, int32_t digraph_index);
+
+bool bb_error_is_exact_match(uint32_t contained);
+bool bb_error_is_perfect_match(uint32_t contained);
+bool bb_error_is_exact_match_with_intentional_omission(uint32_t contained);
+bool bb_error_is_missing_explicit_accent(uint32_t err);
+bool bb_error_is_edit_correction(uint32_t err);
+bool bb_error_is_proximity_correction(uint32_t err);
+bool bb_error_is_completion(uint32_t err);
+
+int32_t bb_typing_scoring_calculate_final_score(float compound_distance, int32_t input_size,
+        uint32_t contained_error_types, bool force_commit, bool boost_exact_matches,
+        bool has_probability_zero);
+
+bool bb_typing_traversal_allows_error_corrections(float normalized_spatial_distance);
+bool bb_typing_traversal_is_omission(bool allows_error_corrections,
+        bool child_can_be_intentional_omission, bool is_completion,
+        bool parent_can_be_intentional_omission, int32_t child_node_cp, int32_t typed_primary_cp);
+bool bb_typing_traversal_is_space_substitution_terminal(float weight_for_locale,
+        bool can_do_look_ahead, bool is_terminal, bool has_space_proximity);
+bool bb_typing_traversal_is_space_omission_terminal(float weight_for_locale, bool is_completion,
+        bool is_terminal, int32_t point_index, int32_t input_size,
+        bool is_total_input_size_exceeding_limit, bool should_be_filtered_by_safety_net);
+int32_t bb_typing_traversal_get_max_cache_size(int32_t input_size, float weight_for_locale);
+bool bb_typing_traversal_is_good_to_traverse_next_word(
+        int32_t node_cp_count, bool is_first_char_uppercase, int32_t probability);
+
+int32_t bb_weighting_forward_input_count(int32_t correction_type);
+float bb_typing_weighting_terminal_spatial_cost(
+        bool has_multiple_words, int32_t proximity_correction_count, int32_t edit_correction_count);
+float bb_typing_weighting_omission_cost(bool is_zero_cost_omission, bool is_intentional_omission,
+        bool same_code_point, int32_t node_cp_count);
+float bb_typing_weighting_matched_cost(bool is_touch_position_correction_enabled,
+        float normalized_squared_length, int32_t point_index, bool is_proximity,
+        int32_t proximity_correction_count, int32_t node_cp_count, bool has_multiple_words,
+        bool is_first_char_uppercase);
+float bb_typing_weighting_transposition_cost(float distance1, float distance2);
+float bb_typing_weighting_insertion_cost(bool same_code_point,
+        bool exists_adjacent_proximity_chars, float distance, int32_t node_cp_count);
+float bb_typing_weighting_space_omission_cost(float multi_word_cost_multiplier);
+float bb_typing_weighting_space_substitution_cost(
+        float distance_to_space_key, float multi_word_cost_multiplier);
+float bb_typing_weighting_completion_cost(int32_t input_index, int32_t input_size);
+float bb_typing_weighting_terminal_language_cost(float dic_node_language_improbability);
+float bb_typing_weighting_terminal_insertion_cost(int32_t input_index, int32_t input_size);
+uint32_t bb_typing_weighting_error_type(int32_t correction_type, bool is_proximity,
+        bool is_in_digraph, int32_t primary_code_point, int32_t node_code_point,
+        int32_t key_index, bool parent_can_be_intentional_omission);
+
+float bb_dic_node_bigram_improbability(bool has_multiple_words, bool is_valid_multi_word,
+        int32_t probability, bool is_blacklisted, bool is_not_a_word);
+int32_t bb_dic_node_compare(uint32_t left_errors, uint32_t right_errors,
+        float left_norm_dist, float right_norm_dist,
+        const int32_t *left_cps, int32_t left_depth,
+        const int32_t *right_cps, int32_t right_depth);
+
+bool bb_output_should_block_word(bool block_offensive_words, bool is_possibly_offensive,
+        uint32_t contained_error_types, bool is_last_word);
+int32_t bb_output_compute_first_word_confidence(
+        int32_t space_count, int32_t total_length, float distance);
+int32_t bb_output_type_flags(
+        bool is_possibly_offensive, uint32_t contained_error_types, bool boost_exact_matches);
+int32_t bb_output_shortcut_score_and_kind(
+        int32_t final_score, bool is_whitelist, bool same_as_typed, int32_t *out_kind);
+
+typedef struct BbSuggestionResults BbSuggestionResults;
+BbSuggestionResults *bb_suggestion_results_create(int32_t max_count);
+void bb_suggestion_results_destroy(BbSuggestionResults *ptr);
+void bb_suggestion_results_add(BbSuggestionResults *ptr, const int32_t *code_points,
+        int32_t code_point_count, int32_t score, int32_t kind, int32_t index_to_partial_commit,
+        int32_t auto_commit_first_word_confidence);
+void bb_suggestion_results_add_prediction(BbSuggestionResults *ptr, const int32_t *code_points,
+        int32_t code_point_count, int32_t probability);
+int32_t bb_suggestion_results_count(const BbSuggestionResults *ptr);
+void bb_suggestion_results_set_weight(BbSuggestionResults *ptr, float weight);
+float bb_suggestion_results_get_weight(const BbSuggestionResults *ptr);
+bool bb_suggestion_results_pop(BbSuggestionResults *ptr, int32_t *out_code_points,
+        int32_t max_code_points, int32_t *out_code_point_count, int32_t *out_score,
+        int32_t *out_kind, int32_t *out_space_index, int32_t *out_auto_commit_confidence);
+int32_t bb_suggestion_results_get_sorted_scores(
+        const BbSuggestionResults *ptr, int32_t *out_scores, int32_t max_scores);
+
+BbSuggestionResults *bb_v2_suggest_typing(const uint8_t *dict_bytes, size_t dict_len,
+        const BbProximityInfo *proximity_info, const int32_t *input_code_points,
+        const int32_t *input_xs, const int32_t *input_ys, int32_t input_size,
+        int32_t prev_word_id, float weight_of_lang_vs_spatial, bool block_offensive_words,
+        float weight_for_locale, int32_t max_results);
+BbSuggestionResults *bb_v2_predict_next_words(const uint8_t *dict_bytes, size_t dict_len,
+        const int32_t *prev_word, int32_t prev_word_len, int32_t max_results);
+int32_t bb_v2_max_probability_of_exact_matches(const uint8_t *dict_bytes, size_t dict_len,
+        const int32_t *word, int32_t word_len);
+
 #ifdef __cplusplus
 }
 #endif

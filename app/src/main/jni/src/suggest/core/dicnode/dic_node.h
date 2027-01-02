@@ -17,6 +17,7 @@
 #ifndef LATINIME_DIC_NODE_H
 #define LATINIME_DIC_NODE_H
 
+#include "biancaboard_rust_ffi.h"
 #include "defines.h"
 #include "suggest/core/dicnode/dic_node_profiler.h"
 #include "suggest/core/dicnode/dic_node_utils.h"
@@ -413,32 +414,19 @@ class DicNode {
     }
 
     AK_FORCE_INLINE bool compare(const DicNode *right) const {
-        // Promote exact matches to prevent them from being pruned.
-        const bool leftExactMatch = ErrorTypeUtils::isExactMatch(getContainedErrorTypes());
-        const bool rightExactMatch = ErrorTypeUtils::isExactMatch(right->getContainedErrorTypes());
-        if (leftExactMatch != rightExactMatch) {
-            return leftExactMatch;
-        }
-        const float diff =
-                right->getNormalizedCompoundDistance() - getNormalizedCompoundDistance();
-        static const float MIN_DIFF = 0.000001f;
-        if (diff > MIN_DIFF) {
-            return true;
-        } else if (diff < -MIN_DIFF) {
-            return false;
-        }
-        const int depth = getNodeCodePointCount();
-        const int depthDiff = right->getNodeCodePointCount() - depth;
-        if (depthDiff != 0) {
-            return depthDiff > 0;
-        }
-        for (int i = 0; i < depth; ++i) {
-            const int codePoint = mDicNodeState.mDicNodeStateOutput.getCurrentWordCodePointAt(i);
-            const int rightCodePoint =
-                    right->mDicNodeState.mDicNodeStateOutput.getCurrentWordCodePointAt(i);
-            if (codePoint != rightCodePoint) {
-                return rightCodePoint > codePoint;
-            }
+        const int leftDepth = getNodeCodePointCount();
+        const int rightDepth = right->getNodeCodePointCount();
+        const int32_t cmp = bb_dic_node_compare(
+                getContainedErrorTypes(), right->getContainedErrorTypes(),
+                getNormalizedCompoundDistance(), right->getNormalizedCompoundDistance(),
+                leftDepth > 0 ? &mDicNodeState.mDicNodeStateOutput.getCodePointBuf()[
+                        mDicNodeState.mDicNodeStateOutput.getPrevWordsLength()] : nullptr,
+                leftDepth,
+                rightDepth > 0 ? &right->mDicNodeState.mDicNodeStateOutput.getCodePointBuf()[
+                        right->mDicNodeState.mDicNodeStateOutput.getPrevWordsLength()] : nullptr,
+                rightDepth);
+        if (cmp != 0) {
+            return cmp > 0;
         }
         // Compare pointer values here for stable comparison
         return this > right;

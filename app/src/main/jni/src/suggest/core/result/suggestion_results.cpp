@@ -16,92 +16,69 @@
 
 #include "suggest/core/result/suggestion_results.h"
 
+#ifndef BB_NO_JNI
 #include "utils/jni_data_utils.h"
+#endif
 
 namespace latinime {
 
+#ifndef BB_NO_JNI
 void SuggestionResults::outputSuggestions(JNIEnv *env, jintArray outSuggestionCount,
         jintArray outputCodePointsArray, jintArray outScoresArray, jintArray outSpaceIndicesArray,
         jintArray outTypesArray, jintArray outAutoCommitFirstWordConfidenceArray,
         jfloatArray outWeightOfLangModelVsSpatialModel) {
     int outputIndex = 0;
-    while (!mSuggestedWords.empty()) {
-        const SuggestedWord &suggestedWord = mSuggestedWords.top();
-        suggestedWord.getCodePointCount();
+    int32_t codePoints[MAX_WORD_LENGTH];
+    int32_t codePointCount = 0;
+    int32_t score = 0;
+    int32_t kind = 0;
+    int32_t spaceIndex = NOT_AN_INDEX;
+    int32_t autoCommitConfidence = NOT_A_FIRST_WORD_CONFIDENCE;
+    while (bb_suggestion_results_pop(mRustResults, codePoints, MAX_WORD_LENGTH, &codePointCount,
+            &score, &kind, &spaceIndex, &autoCommitConfidence)) {
         const int start = outputIndex * MAX_WORD_LENGTH;
         JniDataUtils::outputCodePoints(env, outputCodePointsArray, start,
-                MAX_WORD_LENGTH /* maxLength */, suggestedWord.getCodePoint(),
-                suggestedWord.getCodePointCount(), true /* needsNullTermination */);
-        JniDataUtils::putIntToArray(env, outScoresArray, outputIndex, suggestedWord.getScore());
-        JniDataUtils::putIntToArray(env, outSpaceIndicesArray, outputIndex,
-                suggestedWord.getIndexToPartialCommit());
-        JniDataUtils::putIntToArray(env, outTypesArray, outputIndex, suggestedWord.getType());
-        if (mSuggestedWords.size() == 1) {
+                MAX_WORD_LENGTH /* maxLength */, codePoints,
+                codePointCount, true /* needsNullTermination */);
+        JniDataUtils::putIntToArray(env, outScoresArray, outputIndex, score);
+        JniDataUtils::putIntToArray(env, outSpaceIndicesArray, outputIndex, spaceIndex);
+        JniDataUtils::putIntToArray(env, outTypesArray, outputIndex, kind);
+        if (bb_suggestion_results_count(mRustResults) == 0) {
             JniDataUtils::putIntToArray(env, outAutoCommitFirstWordConfidenceArray, 0 /* index */,
-                    suggestedWord.getAutoCommitFirstWordConfidence());
+                    autoCommitConfidence);
         }
         ++outputIndex;
-        mSuggestedWords.pop();
     }
     JniDataUtils::putIntToArray(env, outSuggestionCount, 0 /* index */, outputIndex);
     JniDataUtils::putFloatToArray(env, outWeightOfLangModelVsSpatialModel, 0 /* index */,
-            mWeightOfLangModelVsSpatialModel);
+            bb_suggestion_results_get_weight(mRustResults));
 }
+#endif
 
 void SuggestionResults::addPrediction(const int *const codePoints, const int codePointCount,
         const int probability) {
-    if (probability == NOT_A_PROBABILITY) {
-        // Invalid word.
-        return;
-    }
-    addSuggestion(codePoints, codePointCount, probability, Dictionary::KIND_PREDICTION,
-            NOT_AN_INDEX, NOT_A_FIRST_WORD_CONFIDENCE);
+    bb_suggestion_results_add_prediction(mRustResults, codePoints, codePointCount, probability);
 }
 
 void SuggestionResults::addSuggestion(const int *const codePoints, const int codePointCount,
         const int score, const int type, const int indexToPartialCommit,
         const int autocimmitFirstWordConfindence) {
     if (codePointCount <= 0 || codePointCount > MAX_WORD_LENGTH) {
-        // Invalid word.
         AKLOGE("Invalid word is added to the suggestion results. codePointCount: %d",
                 codePointCount);
         return;
     }
-    if (getSuggestionCount() >= mMaxSuggestionCount) {
-        const SuggestedWord &mWorstSuggestion = mSuggestedWords.top();
-        if (score > mWorstSuggestion.getScore() || (score == mWorstSuggestion.getScore()
-                && codePointCount < mWorstSuggestion.getCodePointCount())) {
-            mSuggestedWords.pop();
-        } else {
-            return;
-        }
-    }
-    mSuggestedWords.push(SuggestedWord(codePoints, codePointCount, score, type,
-            indexToPartialCommit, autocimmitFirstWordConfindence));
+    bb_suggestion_results_add(mRustResults, codePoints, codePointCount, score, type,
+            indexToPartialCommit, autocimmitFirstWordConfindence);
 }
 
 void SuggestionResults::getSortedScores(int *const outScores) const {
-    auto copyOfSuggestedWords = mSuggestedWords;
-    while (!copyOfSuggestedWords.empty()) {
-        const SuggestedWord &suggestedWord = copyOfSuggestedWords.top();
-        outScores[copyOfSuggestedWords.size() - 1] = suggestedWord.getScore();
-        copyOfSuggestedWords.pop();
-    }
+    bb_suggestion_results_get_sorted_scores(mRustResults, outScores, mMaxSuggestionCount);
 }
 
 void SuggestionResults::dumpSuggestions() const {
-    AKLOGE("weight of language model vs spatial model: %f", mWeightOfLangModelVsSpatialModel);
-    std::vector<SuggestedWord> suggestedWords;
-    auto copyOfSuggestedWords = mSuggestedWords;
-    while (!copyOfSuggestedWords.empty()) {
-        suggestedWords.push_back(copyOfSuggestedWords.top());
-        copyOfSuggestedWords.pop();
-    }
-    int index = 0;
-    for (auto it = suggestedWords.rbegin(); it != suggestedWords.rend(); ++it) {
-        DUMP_SUGGESTION(it->getCodePoint(), it->getCodePointCount(), index, it->getScore());
-        index++;
-    }
+    AKLOGE("weight of language model vs spatial model: %f",
+            bb_suggestion_results_get_weight(mRustResults));
 }
 
 } // namespace latinime

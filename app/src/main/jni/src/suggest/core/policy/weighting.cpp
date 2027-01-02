@@ -16,6 +16,7 @@
 
 #include "suggest/core/policy/weighting.h"
 
+#include "biancaboard_rust_ffi.h"
 #include "defines.h"
 #include "suggest/core/dicnode/dic_node.h"
 #include "suggest/core/dicnode/dic_node_profiler.h"
@@ -176,31 +177,6 @@ static inline void profile(const CorrectionType correctionType, DicNode *const n
 }
 
 /* static */ int Weighting::getForwardInputCount(const CorrectionType correctionType) {
-    switch(correctionType) {
-        case CT_OMISSION:
-            return 0;
-        case CT_ADDITIONAL_PROXIMITY:
-            return 1;
-        case CT_SUBSTITUTION:
-            return 1;
-        case CT_NEW_WORD_SPACE_OMISSION:
-            return 0;
-        case CT_MATCH:
-            return 1;
-        case CT_COMPLETION:
-            return 1;
-        case CT_TERMINAL:
-            return 0;
-        case CT_TERMINAL_INSERTION:
-            return 1;
-        case CT_NEW_WORD_SPACE_SUBSTITUTION:
-            return 1;
-        case CT_INSERTION:
-            return 2; /* look ahead + skip the current char */
-        case CT_TRANSPOSITION:
-            return 2; /* look ahead + skip the current char */
-        default:
-            return 0;
-    }
+    return bb_weighting_forward_input_count(static_cast<int32_t>(correctionType));
 }
 }  // namespace latinime

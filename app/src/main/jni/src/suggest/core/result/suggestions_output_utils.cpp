@@ -19,6 +19,7 @@
 #include <algorithm>
 #include <vector>
 
+#include "biancaboard_rust_ffi.h"
 #include "dictionary/utils/binary_dictionary_shortcut_iterator.h"
 #include "suggest/core/dicnode/dic_node.h"
 #include "suggest/core/dicnode/dic_node_utils.h"
@@ -79,47 +80,9 @@ const int SuggestionsOutputUtils::MIN_LEN_FOR_MULTI_WORD_AUTOCORRECT = 16;
 /* static */ bool SuggestionsOutputUtils::shouldBlockWord(
         const SuggestOptions *const suggestOptions, const DicNode *const terminalDicNode,
         const WordAttributes wordAttributes, const bool isLastWord) {
-    const bool currentWordExactMatch =
-            ErrorTypeUtils::isExactMatch(terminalDicNode->getContainedErrorTypes());
-    // When we have to block offensive words, non-exact matched offensive words should not be
-    // output.
-    const bool shouldBlockOffensiveWords = suggestOptions->blockOffensiveWords();
-
-    const bool isBlockedOffensiveWord = shouldBlockOffensiveWords &&
-            wordAttributes.isPossiblyOffensive();
-
-    // This function is called in two situations:
-    //
-    // 1) At the end of a search, in which case terminalDicNode will point to the last DicNode
-    //    of the search, and isLastWord will be true.
-    //                    "fuck"
-    //                        |
-    //                        \ terminalDicNode (isLastWord=true, currentWordExactMatch=true)
-    //    In this case, if the current word is an exact match, we will always let the word
-    //    through, even if the user is blocking offensive words (it's exactly what they typed!)
-    //
-    // 2) In the middle of the search, when we hit a terminal node, to decide whether or not
-    //    to start a new search at root, to try to match the rest of the input. In this case,
-    //    terminalDicNode will point to the terminal node we just hit, and isLastWord will be
-    //    false.
-    //                    "fuckvthis"
-    //                        |
-    //                        \ terminalDicNode (isLastWord=false, currentWordExactMatch=true)
-    //
-    // In this case, we should NOT allow the match through (correcting "fuckthis" to "fuck this"
-    // when offensive words are blocked would be a bad idea).
-    //
-    // In the case of a multi-word correction where the offensive word is typed last (eg.
-    // for the input "allfuck"), this function will be called with isLastWord==true, but
-    // currentWordExactMatch==false. So we are OK in this case as well.
-    //                    "allfuck"
-    //                           |
-    //                           \ terminalDicNode (isLastWord=true, currentWordExactMatch=false)
-    if (isLastWord && currentWordExactMatch) {
-        return false;
-    } else {
-        return isBlockedOffensiveWord;
-    }
+    return bb_output_should_block_word(suggestOptions->blockOffensiveWords(),
+            wordAttributes.isPossiblyOffensive(), terminalDicNode->getContainedErrorTypes(),
+            isLastWord);
 }
 
 /* static */ void SuggestionsOutputUtils::outputSuggestionsOfDicNode(
@@ -139,21 +102,8 @@ const int SuggestionsOutputUtils::MIN_LEN_FOR_MULTI_WORD_AUTOCORRECT = 16;
     const WordAttributes wordAttributes = traverseSession->getDictionaryStructurePolicy()
             ->getWordAttributesInContext(terminalDicNode->getPrevWordIds(),
                     terminalDicNode->getWordId(), nullptr /* multiBigramMap */);
-    const bool isExactMatch =
-            ErrorTypeUtils::isExactMatch(terminalDicNode->getContainedErrorTypes());
-    const bool isExactMatchWithIntentionalOmission =
-            ErrorTypeUtils::isExactMatchWithIntentionalOmission(
-                    terminalDicNode->getContainedErrorTypes());
-    // TODO: Decide whether the word should be auto-corrected or not here.
-    const bool isAppropriateForAutoCorrection = !ErrorTypeUtils::isMissingExplicitAccent(
-            terminalDicNode->getContainedErrorTypes());
-    const int outputTypeFlags =
-            (wordAttributes.isPossiblyOffensive() ? Dictionary::KIND_FLAG_POSSIBLY_OFFENSIVE : 0)
-            | ((isExactMatch && boostExactMatches) ? Dictionary::KIND_FLAG_EXACT_MATCH : 0)
-            | (isExactMatchWithIntentionalOmission ?
-                    Dictionary::KIND_FLAG_EXACT_MATCH_WITH_INTENTIONAL_OMISSION : 0)
-            | (isAppropriateForAutoCorrection ?
-                    Dictionary::KIND_FLAG_APPROPRIATE_FOR_AUTOCORRECTION : 0);
+    const int outputTypeFlags = bb_output_type_flags(wordAttributes.isPossiblyOffensive(),
+            terminalDicNode->getContainedErrorTypes(), boostExactMatches);
     // Entries that are blacklisted or do not represent a word should not be output.
     const bool isValidWord = !(wordAttributes.isBlacklisted() || wordAttributes.isNotAWord());
 
@@ -197,54 +147,10 @@ const int SuggestionsOutputUtils::MIN_LEN_FOR_MULTI_WORD_AUTOCORRECT = 16;
 
 /* static */ int SuggestionsOutputUtils::computeFirstWordConfidence(
         const DicNode *const terminalDicNode) {
-    // Get the number of spaces in the first suggestion
-    const int spaceCount = terminalDicNode->getTotalNodeSpaceCount();
-    // Get the number of characters in the first suggestion
-    const int length = terminalDicNode->getTotalNodeCodePointCount();
-    // Get the distance for the first word of the suggestion
-    const float distance = terminalDicNode->getNormalizedCompoundDistanceAfterFirstWord();
-
-    // Arbitrarily, we give a score whose useful values range from 0 to 1,000,000.
-    // 1,000,000 will be the cutoff to auto-commit. It's fine if the number is under 0 or
-    // above 1,000,000 : under 0 just means it's very bad to commit, and above 1,000,000 means
-    // we are very confident.
-    // Expected space count is 1 ~ 5
-    static const int MIN_EXPECTED_SPACE_COUNT = 1;
-    static const int MAX_EXPECTED_SPACE_COUNT = 5;
-    // Expected length is about 4 ~ 30
-    static const int MIN_EXPECTED_LENGTH = 4;
-    static const int MAX_EXPECTED_LENGTH = 30;
-    // Expected distance is about 0.2 ~ 2.0, but consider 0.0 ~ 2.0
-    static const float MIN_EXPECTED_DISTANCE = 0.0;
-    static const float MAX_EXPECTED_DISTANCE = 2.0;
-    // This is not strict: it's where most stuff will be falling, but it's still fine if it's
-    // outside these values. We want to output a value that reflects all of these. Each factor
-    // contributes a bit.
-
-    // We need at least a space.
-    if (spaceCount < 1) return NOT_A_FIRST_WORD_CONFIDENCE;
-
-    // The smaller the edit distance, the higher the contribution. MIN_EXPECTED_DISTANCE means 0
-    // contribution, while MAX_EXPECTED_DISTANCE means full contribution according to the
-    // weight of the distance. Clamp to avoid overflows.
-    const float clampedDistance = distance < MIN_EXPECTED_DISTANCE ? MIN_EXPECTED_DISTANCE
-            : distance > MAX_EXPECTED_DISTANCE ? MAX_EXPECTED_DISTANCE : distance;
-    const int distanceContribution = DISTANCE_WEIGHT_FOR_AUTO_COMMIT
-            * (MAX_EXPECTED_DISTANCE - clampedDistance)
-            / (MAX_EXPECTED_DISTANCE - MIN_EXPECTED_DISTANCE);
-    // The larger the suggestion length, the larger the contribution. MIN_EXPECTED_LENGTH is no
-    // contribution, MAX_EXPECTED_LENGTH is full contribution according to the weight of the
-    // length. Length is guaranteed to be between 1 and 48, so we don't need to clamp.
-    const int lengthContribution = LENGTH_WEIGHT_FOR_AUTO_COMMIT
-            * (length - MIN_EXPECTED_LENGTH) / (MAX_EXPECTED_LENGTH - MIN_EXPECTED_LENGTH);
-    // The more spaces, the larger the contribution. MIN_EXPECTED_SPACE_COUNT space is no
-    // contribution, MAX_EXPECTED_SPACE_COUNT spaces is full contribution according to the
-    // weight of the space count.
-    const int spaceContribution = SPACE_COUNT_WEIGHT_FOR_AUTO_COMMIT
-            * (spaceCount - MIN_EXPECTED_SPACE_COUNT)
-            / (MAX_EXPECTED_SPACE_COUNT - MIN_EXPECTED_SPACE_COUNT);
-
-    return distanceContribution + lengthContribution + spaceContribution;
+    return bb_output_compute_first_word_confidence(
+            terminalDicNode->getTotalNodeSpaceCount(),
+            terminalDicNode->getTotalNodeCodePointCount(),
+            terminalDicNode->getNormalizedCompoundDistanceAfterFirstWord());
 }
 
 /* static */ void SuggestionsOutputUtils::outputShortcuts(
@@ -256,21 +162,11 @@ const int SuggestionsOutputUtils::MIN_LEN_FOR_MULTI_WORD_AUTOCORRECT = 16;
         int shortcutTargetStringLength;
         shortcutIt->nextShortcutTarget(MAX_WORD_LENGTH, shortcutTarget,
                 &shortcutTargetStringLength, &isWhilelist);
-        int shortcutScore;
-        int kind;
-        if (isWhilelist && sameAsTyped) {
-            shortcutScore = S_INT_MAX;
-            kind = Dictionary::KIND_WHITELIST;
-        } else {
-            // shortcut entry's score == its base entry's score - 1
-            shortcutScore = finalScore;
-            // Protection against int underflow
-            shortcutScore = std::max(S_INT_MIN + 1, shortcutScore) - 1;
-            kind = Dictionary::KIND_SHORTCUT;
-        }
+        int32_t kind = Dictionary::KIND_SHORTCUT;
+        const int32_t outputScore = bb_output_shortcut_score_and_kind(
+                finalScore, isWhilelist, sameAsTyped, &kind);
         outSuggestionResults->addSuggestion(shortcutTarget, shortcutTargetStringLength,
-                std::max(S_INT_MIN + 1, shortcutScore) - 1, kind, NOT_AN_INDEX,
-                NOT_A_FIRST_WORD_CONFIDENCE);
+                outputScore, kind, NOT_AN_INDEX, NOT_A_FIRST_WORD_CONFIDENCE);
     }
 }
 } // namespace latinime

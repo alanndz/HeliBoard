@@ -20,8 +20,11 @@
 #include <queue>
 #include <vector>
 
+#include "biancaboard_rust_ffi.h"
 #include "defines.h"
+#ifndef BB_NO_JNI
 #include "jni.h"
+#endif
 #include "suggest/core/result/suggested_word.h"
 
 namespace latinime {
@@ -30,14 +33,19 @@ class SuggestionResults {
  public:
     explicit SuggestionResults(const int maxSuggestionCount)
             : mMaxSuggestionCount(maxSuggestionCount),
-              mWeightOfLangModelVsSpatialModel(NOT_A_WEIGHT_OF_LANG_MODEL_VS_SPATIAL_MODEL),
-              mSuggestedWords() {}
+              mRustResults(bb_suggestion_results_create(maxSuggestionCount)) {}
 
+    ~SuggestionResults() {
+        bb_suggestion_results_destroy(mRustResults);
+    }
+
+#ifndef BB_NO_JNI
     // Returns suggestion count.
     void outputSuggestions(JNIEnv *env, jintArray outSuggestionCount, jintArray outCodePointsArray,
             jintArray outScoresArray, jintArray outSpaceIndicesArray, jintArray outTypesArray,
             jintArray outAutoCommitFirstWordConfidenceArray,
             jfloatArray outWeightOfLangModelVsSpatialModel);
+#endif
     void addPrediction(const int *const codePoints, const int codePointCount, const int score);
     void addSuggestion(const int *const codePoints, const int codePointCount,
             const int score, const int type, const int indexToPartialCommit,
@@ -46,20 +54,29 @@ class SuggestionResults {
     void dumpSuggestions() const;
 
     void setWeightOfLangModelVsSpatialModel(const float weightOfLangModelVsSpatialModel) {
-        mWeightOfLangModelVsSpatialModel = weightOfLangModelVsSpatialModel;
+        bb_suggestion_results_set_weight(mRustResults, weightOfLangModelVsSpatialModel);
+    }
+
+    float getWeightOfLangModelVsSpatialModel() const {
+        return bb_suggestion_results_get_weight(mRustResults);
     }
 
     int getSuggestionCount() const {
-        return mSuggestedWords.size();
+        return bb_suggestion_results_count(mRustResults);
+    }
+
+    bool popSuggestion(int *const outCodePoints, const int maxCodePoints,
+            int *const outCodePointCount, int *const outScore, int *const outType,
+            int *const outSpaceIndex, int *const outAutoCommitConfidence) {
+        return bb_suggestion_results_pop(mRustResults, outCodePoints, maxCodePoints,
+                outCodePointCount, outScore, outType, outSpaceIndex, outAutoCommitConfidence);
     }
 
  private:
     DISALLOW_IMPLICIT_CONSTRUCTORS(SuggestionResults);
 
     const int mMaxSuggestionCount;
-    float mWeightOfLangModelVsSpatialModel;
-    std::priority_queue<
-            SuggestedWord, std::vector<SuggestedWord>, SuggestedWord::Comparator> mSuggestedWords;
+    BbSuggestionResults *mRustResults;
 };
 } // namespace latinime
 #endif // LATINIME_SUGGESTION_RESULTS_H

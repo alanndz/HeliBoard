@@ -21,7 +21,9 @@
 
 #include "defines.h"
 #include "dictionary/utils/multi_bigram_map.h"
+#ifndef BB_NO_JNI
 #include "jni.h"
+#endif
 #include "suggest/core/dicnode/dic_nodes_cache.h"
 #include "suggest/core/layout/proximity_info_state.h"
 #include "utils/int_array_view.h"
@@ -37,6 +39,7 @@ class SuggestOptions;
 class DicTraverseSession {
  public:
 
+#ifndef BB_NO_JNI
     // A factory method for DicTraverseSession
     static AK_FORCE_INLINE void *getSessionInstance(JNIEnv *env, jstring localeStr,
             jlong dictSize) {
@@ -57,6 +60,13 @@ class DicTraverseSession {
         // NOTE: mProximityInfoStates is an array of instances.
         // No need to initialize it explicitly here.
     }
+#else
+    AK_FORCE_INLINE explicit DicTraverseSession(bool usesLargeCache)
+            : mPrevWordIdCount(0), mProximityInfo(nullptr), mDictionary(nullptr),
+              mSuggestOptions(nullptr), mDicNodesCache(usesLargeCache), mMultiBigramMap(),
+              mInputSize(0), mMaxPointerCount(1), mMultiWordCostMultiplier(1.0f) {
+    }
+#endif
 
     // Non virtual inline destructor -- never inherit this class
     AK_FORCE_INLINE ~DicTraverseSession() {}

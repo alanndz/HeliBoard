@@ -19,6 +19,7 @@
 
 #include <cstdint>
 
+#include "biancaboard_rust_ffi.h"
 #include "defines.h"
 
 namespace latinime {
@@ -50,32 +51,31 @@ class ErrorTypeUtils {
     static const ErrorType NEW_WORD;
 
     static bool isExactMatch(const ErrorType containedErrorTypes) {
-        return (containedErrorTypes & ~ERRORS_TREATED_AS_AN_EXACT_MATCH) == 0;
+        return bb_error_is_exact_match(containedErrorTypes);
     }
 
     static bool isPerfectMatch(const ErrorType containedErrorTypes) {
-        return (containedErrorTypes & ~ERRORS_TREATED_AS_A_PERFECT_MATCH) == 0;
+        return bb_error_is_perfect_match(containedErrorTypes);
     }
 
     static bool isExactMatchWithIntentionalOmission(const ErrorType containedErrorTypes) {
-        return (containedErrorTypes
-                & ~ERRORS_TREATED_AS_AN_EXACT_MATCH_WITH_INTENTIONAL_OMISSION) == 0;
+        return bb_error_is_exact_match_with_intentional_omission(containedErrorTypes);
     }
 
     static bool isMissingExplicitAccent(const ErrorType errorType) {
-        return (errorType & MATCH_WITH_MISSING_EXPLICIT_ACCENT) != 0;
+        return bb_error_is_missing_explicit_accent(errorType);
     }
 
     static bool isEditCorrectionError(const ErrorType errorType) {
-        return (errorType & EDIT_CORRECTION) != 0;
+        return bb_error_is_edit_correction(errorType);
     }
 
     static bool isProximityCorrectionError(const ErrorType errorType) {
-        return (errorType & PROXIMITY_CORRECTION) != 0;
+        return bb_error_is_proximity_correction(errorType);
     }
 
     static bool isCompletion(const ErrorType errorType) {
-        return (errorType & COMPLETION) != 0;
+        return bb_error_is_completion(errorType);
     }
 
  private:

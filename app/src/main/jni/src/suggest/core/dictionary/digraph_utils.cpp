@@ -18,6 +18,7 @@
 
 #include <cstdlib>
 
+#include "biancaboard_rust_ffi.h"
 #include "defines.h"
 #include "dictionary/interface/dictionary_header_structure_policy.h"
 #include "utils/char_utils.h"
@@ -34,11 +35,9 @@ const DigraphUtils::DigraphType DigraphUtils::USED_DIGRAPH_TYPES[] =
 /* static */ bool DigraphUtils::hasDigraphForCodePoint(
         const DictionaryHeaderStructurePolicy *const headerPolicy,
         const int compositeGlyphCodePoint) {
-    const DigraphUtils::DigraphType digraphType = getDigraphTypeForDictionary(headerPolicy);
-    if (DigraphUtils::getDigraphForDigraphTypeAndCodePoint(digraphType, compositeGlyphCodePoint)) {
-        return true;
-    }
-    return false;
+    return bb_digraph_has_for_code_point(
+            headerPolicy && headerPolicy->requiresGermanUmlautProcessing(),
+            compositeGlyphCodePoint);
 }
 
 // Returns the digraph type associated with the given dictionary.
@@ -54,21 +53,8 @@ const DigraphUtils::DigraphType DigraphUtils::USED_DIGRAPH_TYPES[] =
 // (which specifies the first or second codepoint in the digraph).
 /* static */ int DigraphUtils::getDigraphCodePointForIndex(const int compositeGlyphCodePoint,
         const DigraphCodePointIndex digraphCodePointIndex) {
-    if (digraphCodePointIndex == NOT_A_DIGRAPH_INDEX) {
-        return NOT_A_CODE_POINT;
-    }
-    const DigraphUtils::digraph_t *const digraph =
-            DigraphUtils::getDigraphForCodePoint(compositeGlyphCodePoint);
-    if (!digraph) {
-        return NOT_A_CODE_POINT;
-    }
-    if (digraphCodePointIndex == FIRST_DIGRAPH_CODEPOINT) {
-        return digraph->first;
-    } else if (digraphCodePointIndex == SECOND_DIGRAPH_CODEPOINT) {
-        return digraph->second;
-    }
-    ASSERT(false);
-    return NOT_A_CODE_POINT;
+    return bb_digraph_get_code_point_for_index(
+            compositeGlyphCodePoint, static_cast<int32_t>(digraphCodePointIndex));
 }
 
 // Retrieves the set of all digraphs associated with the given digraph type.
