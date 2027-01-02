@@ -723,6 +723,8 @@ New dictionary:
     <string name="style_name_Rounded" tools:keep="@string/style_name_Rounded">Rounded</string>
     <!-- Style name for Windows Phone style -->
     <string name="style_name_WindowsPhone" tools:keep="@string/style_name_WindowsPhone">Windows Phone</string>
+    <!-- Style name for BlackBerry 10 style -->
+    <string name="style_name_BlackBerry10" tools:keep="@string/style_name_BlackBerry10">BlackBerry 10</string>
     <!-- Option for choosing colors -->
     <string name="theme_colors">Colors</string>
     <!-- Option for choosing colors for night mode -->
@@ -754,6 +756,8 @@ New dictionary:
     <string name="theme_name_wp_dark" tools:keep="@string/theme_name_wp_dark">Windows Phone Dark</string>
     <!-- Theme name for Windows Phone Light theme -->
     <string name="theme_name_wp_light" tools:keep="@string/theme_name_wp_light">Windows Phone Light</string>
+    <!-- Theme name for BlackBerry 10 dark theme -->
+    <string name="theme_name_bb10_dark" tools:keep="@string/theme_name_bb10_dark">BlackBerry 10</string>
     <!-- Theme name for dynamic colors light theme -->
     <string name="theme_name_dynamic" tools:keep="@string/theme_name_dynamic">Dynamic colors</string>
     <!-- Theme name for blue-gray theme -->

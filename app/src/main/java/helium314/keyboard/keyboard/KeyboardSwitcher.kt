@@ -42,6 +42,7 @@ import helium314.keyboard.latin.databinding.InputViewBinding
 import helium314.keyboard.latin.settings.Settings
 import helium314.keyboard.latin.settings.SettingsValues
 import helium314.keyboard.latin.settings.setFloatingKeyboardEnabled
+import helium314.keyboard.latin.suggestions.SuggestedWords
 import helium314.keyboard.latin.utils.CapsModeUtils
 import helium314.keyboard.latin.utils.FloatingKeyboardUtils
 import helium314.keyboard.latin.utils.FoldableUtils.isFolded
@@ -96,6 +97,9 @@ class KeyboardSwitcher private constructor() {
     private var keyboardLayoutSet: KeyboardLayoutSet? = null
 
     val mainKeyboardView get() = inputView?.keyboardView
+    fun updateBb10Predictions(suggestedWords: SuggestedWords?) {
+        mainKeyboardView?.setBb10Predictions(suggestedWords)
+    }
     val keyboard get() = mainKeyboardView?.keyboard
     val wrapperView get() = inputView?.wrapperView
     val stripContainer get() = inputView?.stripContainer

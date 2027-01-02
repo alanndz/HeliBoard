@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-only -->
+<resources xmlns:android="http://schemas.android.com/apk/res/android">
+    <style name="KeyboardTheme.BlackBerry10_Base_Border"
+        parent="KeyboardTheme.BlackBerry10_Base">
+        <item name="keyboardStyle">@style/Keyboard.BlackBerry10_Base_Border</item>
+        <item name="keyboardViewStyle">@style/KeyboardView.BlackBerry10_Base_Border</item>
+        <item name="mainKeyboardViewStyle">@style/MainKeyboardView.BlackBerry10_Base_Border</item>
+        <item name="emojiPalettesViewStyle">@style/EmojiPalettesView.BlackBerry10_Base_Border</item>
+        <item name="clipboardHistoryViewStyle">@style/ClipboardHistoryView.BlackBerry10_Base_Border</item>
+        <item name="popupKeysKeyboardViewStyle">@style/PopupKeysKeyboardView.BlackBerry10_Base_Border</item>
+        <item name="suggestionStripViewStyle">@style/SuggestionStripView.BlackBerry10_Base_Border</item>
+    </style>
+
+    <style
+        name="Keyboard.BlackBerry10_Base_Border"
+        parent="Keyboard.BlackBerry10_Base"
+        >
+        <!-- Aligned with KeyboardTheme.THEME_ID_BB10_BASE_BORDER and attrs.xml -->
+        <item name="themeId">BlackBerry10BaseBorder</item>
+    </style>
+
+    <style
+        name="KeyboardView.BlackBerry10_Base_Border"
+        parent="KeyboardView.BlackBerry10_Base">
+        <item name="android:background">@drawable/keyboard_background_bb10_base</item>
+        <item name="keyBackground">@drawable/btn_keyboard_key_bb10_base_border</item>
+        <item name="functionalKeyBackground">@drawable/btn_keyboard_key_functional_bb10_base_border</item>
+        <item name="spacebarBackground">@drawable/btn_keyboard_key_functional_bb10_base_border</item>
+    </style>
+
+    <style
+        name="MainKeyboardView.BlackBerry10_Base_Border"
+        parent="MainKeyboardView.BlackBerry10_Base">
+        <item name="android:background">@drawable/keyboard_background_bb10_base</item>
+        <item name="keyBackground">@drawable/btn_keyboard_key_bb10_base_border</item>
+        <item name="functionalKeyBackground">@drawable/btn_keyboard_key_functional_bb10_base_border</item>
+        <item name="spacebarBackground">@drawable/btn_keyboard_key_functional_bb10_base_border</item>
+    </style>
+
+    <style
+        name="EmojiPalettesView.BlackBerry10_Base_Border"
+        parent="EmojiPalettesView.BlackBerry10_Base">
+        <item name="categoryPageIndicatorBackground">@color/emoji_tab_page_indicator_background_holo</item>
+        <item name="android:background">@drawable/keyboard_background_bb10_base</item>
+        <item name="keyBackground">@drawable/btn_keyboard_key_bb10_base_border</item>
+        <item name="functionalKeyBackground">@drawable/btn_keyboard_key_functional_bb10_base_border</item>
+        <item name="spacebarBackground">@drawable/btn_keyboard_key_functional_bb10_base_border</item>
+    </style>
+
+    <style
+        name="ClipboardHistoryView.BlackBerry10_Base_Border"
+        parent="ClipboardHistoryView.BlackBerry10_Base">
+        <item name="android:background">@drawable/keyboard_background_bb10_base</item>
+        <item name="keyBackground">@drawable/btn_keyboard_key_bb10_base_border</item>
+        <item name="functionalKeyBackground">@drawable/btn_keyboard_key_functional_bb10_base_border</item>
+    </style>
+
+    <style
+        name="PopupKeysKeyboardView.BlackBerry10_Base_Border"
+        parent="PopupKeysKeyboardView.BlackBerry10_Base">
+        <item name="android:background">@drawable/keyboard_popup_panel_background_bb10_base</item>
+        <item name="keyBackground">@drawable/btn_keyboard_key_popup_bb10_base</item>
+    </style>
+
+    <style
+        name="SuggestionStripView.BlackBerry10_Base_Border"
+        parent="SuggestionStripView.BlackBerry10_Base">
+        <item name="android:background">@drawable/suggestion_strip_background_bb10</item>
+    </style>
+</resources>

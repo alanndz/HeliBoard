@@ -13,36 +13,55 @@ import helium314.keyboard.latin.utils.prefs
 
 object KeyboardTypeface {
     private const val WP_DEFAULT_FONT_ASSET = "fonts/selawk.ttf"
+    private const val BB10_SEMIBOLD_FONT_ASSET = "fonts/SourceSans3-Semibold.ttf"
+    private const val BB10_MEDIUM_FONT_ASSET = "fonts/SourceSans3-Medium.ttf"
 
     private val lock = Any()
 
     private var cachedCustomTypeface: Typeface? = null
     private var cachedCustomFontFamily: FontFamily? = null
+    private var cachedBb10MediumTypeface: Typeface? = null
     @Volatile
     private var customTypefaceLoaded = false
     @Volatile
-    private var cachedCustomTypefaceIsWp = false
+    private var cachedThemeStyle: String? = null
 
     private var cachedEmojiTypeface: Typeface? = null
     @Volatile
     private var emojiTypefaceLoaded = false
 
-    private fun isWindowsPhoneStyle(context: Context): Boolean {
+    private fun currentThemeStyle(context: Context): String {
         return runCatching {
-            context.prefs().getString(Settings.PREF_THEME_STYLE, Defaults.PREF_THEME_STYLE) ==
-                KeyboardTheme.STYLE_WINDOWS_PHONE
-        }.getOrDefault(false)
+            context.prefs().getString(Settings.PREF_THEME_STYLE, Defaults.PREF_THEME_STYLE)
+                ?: Defaults.PREF_THEME_STYLE
+        }.getOrDefault(Defaults.PREF_THEME_STYLE)
     }
 
-    private fun loadCustomTypeface(context: Context, isWpStyle: Boolean): Typeface? {
+    private fun loadCustomTypeface(context: Context, style: String): Typeface? {
         val userFont = runCatching {
             val file = Settings.getCustomFontFile(context)
             if (file.exists()) Typeface.createFromFile(file) else null
         }.getOrNull()
         if (userFont != null) return userFont
-        if (!isWpStyle) return null
+        return when (style) {
+            KeyboardTheme.STYLE_WINDOWS_PHONE -> runCatching {
+                Typeface.createFromAsset(context.assets, WP_DEFAULT_FONT_ASSET)
+            }.getOrNull()
+            KeyboardTheme.STYLE_BLACKBERRY_10 -> runCatching {
+                Typeface.createFromAsset(context.assets, BB10_SEMIBOLD_FONT_ASSET)
+            }.getOrNull()
+            else -> null
+        }
+    }
+
+    private fun loadBb10MediumTypeface(context: Context): Typeface? {
+        val userFont = runCatching {
+            val file = Settings.getCustomFontFile(context)
+            if (file.exists()) Typeface.createFromFile(file) else null
+        }.getOrNull()
+        if (userFont != null) return userFont
         return runCatching {
-            Typeface.createFromAsset(context.assets, WP_DEFAULT_FONT_ASSET)
+            Typeface.createFromAsset(context.assets, BB10_MEDIUM_FONT_ASSET)
         }.getOrNull()
     }
 
@@ -52,20 +71,37 @@ object KeyboardTypeface {
         }.getOrNull()
     }
 
+    private fun ensureLoaded(context: Context, style: String) {
+        if (customTypefaceLoaded && cachedThemeStyle == style) return
+        synchronized(lock) {
+            if (!customTypefaceLoaded || cachedThemeStyle != style) {
+                cachedCustomTypeface = loadCustomTypeface(context, style)
+                cachedCustomFontFamily = cachedCustomTypeface?.let(::FontFamily)
+                cachedBb10MediumTypeface = if (style == KeyboardTheme.STYLE_BLACKBERRY_10) {
+                    loadBb10MediumTypeface(context) ?: cachedCustomTypeface
+                } else {
+                    null
+                }
+                cachedThemeStyle = style
+                customTypefaceLoaded = true
+            }
+        }
+    }
+
     @JvmStatic
     fun customTypeface(): Typeface? {
         val context = Settings.getCurrentContext() ?: return cachedCustomTypeface
-        val isWpStyle = isWindowsPhoneStyle(context)
-        if (customTypefaceLoaded && cachedCustomTypefaceIsWp == isWpStyle) return cachedCustomTypeface
-        synchronized(lock) {
-            if (!customTypefaceLoaded || cachedCustomTypefaceIsWp != isWpStyle) {
-                cachedCustomTypeface = loadCustomTypeface(context, isWpStyle)
-                cachedCustomFontFamily = cachedCustomTypeface?.let(::FontFamily)
-                cachedCustomTypefaceIsWp = isWpStyle
-                customTypefaceLoaded = true
-            }
-            return cachedCustomTypeface
-        }
+        val style = currentThemeStyle(context)
+        ensureLoaded(context, style)
+        return cachedCustomTypeface
+    }
+
+    @JvmStatic
+    fun bb10MediumTypeface(): Typeface? {
+        val context = Settings.getCurrentContext() ?: return cachedBb10MediumTypeface
+        val style = currentThemeStyle(context)
+        ensureLoaded(context, style)
+        return cachedBb10MediumTypeface
     }
 
     @JvmStatic
@@ -101,6 +137,19 @@ object KeyboardTypeface {
     }
 
     @JvmStatic
+    fun resolveMedium(
+        text: CharSequence?,
+        defaultTypeface: Typeface = Typeface.DEFAULT,
+    ): Typeface {
+        val emojiTypeface = emojiTypeface()
+        return if (emojiTypeface != null && text != null && isEmoji(text)) {
+            emojiTypeface
+        } else {
+            bb10MediumTypeface() ?: customTypeface() ?: defaultTypeface
+        }
+    }
+
+    @JvmStatic
     fun applyToTextView(textView: TextView) {
         applyToTextView(textView, textView.text, Typeface.DEFAULT)
     }
@@ -115,8 +164,9 @@ object KeyboardTypeface {
         synchronized(lock) {
             cachedCustomTypeface = null
             cachedCustomFontFamily = null
+            cachedBb10MediumTypeface = null
             customTypefaceLoaded = false
-            cachedCustomTypefaceIsWp = false
+            cachedThemeStyle = null
             cachedEmojiTypeface = null
             emojiTypefaceLoaded = false
         }

@@ -17,7 +17,10 @@ import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Paint.Align;
+import android.graphics.PorterDuff;
+import android.graphics.RectF;
 import android.graphics.Typeface;
+import android.graphics.drawable.Drawable;
 import android.util.AttributeSet;
 import android.view.ContextThemeWrapper;
 import android.view.LayoutInflater;
@@ -27,6 +30,7 @@ import android.view.ViewGroup;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.core.content.ContextCompat;
 
 import helium314.keyboard.accessibility.AccessibilityUtils;
 import helium314.keyboard.accessibility.MainKeyboardAccessibilityDelegate;
@@ -44,6 +48,7 @@ import helium314.keyboard.keyboard.internal.NonDistinctMultitouchHelper;
 import helium314.keyboard.keyboard.internal.SlidingKeyInputDrawingPreview;
 import helium314.keyboard.keyboard.internal.TimerHandler;
 import helium314.keyboard.keyboard.internal.keyboard_parser.floris.KeyCode;
+import helium314.keyboard.latin.InputStyle;
 import helium314.keyboard.latin.R;
 import helium314.keyboard.latin.RichInputMethodSubtype;
 import helium314.keyboard.latin.common.ColorType;
@@ -54,7 +59,9 @@ import helium314.keyboard.latin.define.DebugFlags;
 import helium314.keyboard.latin.settings.DebugSettings;
 import helium314.keyboard.latin.settings.Defaults;
 import helium314.keyboard.latin.settings.Settings;
+import helium314.keyboard.latin.suggestions.SuggestedWordInfo;
 import helium314.keyboard.latin.suggestions.SuggestedWords;
+import helium314.keyboard.latin.suggestions.PunctuationSuggestions;
 import helium314.keyboard.latin.utils.ColorUtilKt;
 import helium314.keyboard.latin.utils.KtxKt;
 import helium314.keyboard.latin.utils.LanguageOnSpacebarUtils;
@@ -90,6 +97,29 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
     private static final float LANGUAGE_ON_SPACEBAR_TEXT_SHADOW_RADIUS_DISABLED = -1.0f;
     // The minimum x-scale to fit the language name on spacebar.
     private static final float MINIMUM_XSCALE_OF_LANGUAGE_NAME = 0.8f;
+
+    // BlackBerry 10 visual details (bracket spacebar, corner icons, floating electric-blue predictions)
+    private static final int BB10_ELECTRIC_BLUE = 0xFF00A8E8;
+    private static final int BB10_DIM_ICON_COLOR = 0xFF7A7A7A;
+    private static final int BB10_BRACKET_COLOR = 0xFFB8B8B8;
+    private static final int BB10_PREDICTION_PILL_BG = 0xD9050505;
+    private static final int BB10_MAX_FLOATING_PREDICTIONS = 3;
+    private static final class Bb10PredictionSlot {
+        final String word;
+        final float centerX;
+        final float anchorTopY;
+        Bb10PredictionSlot(final String word, final float centerX, final float anchorTopY) {
+            this.word = word;
+            this.centerX = centerX;
+            this.anchorTopY = anchorTopY;
+        }
+    }
+    private final List<Bb10PredictionSlot> mBb10PredictionSlots = new ArrayList<>();
+    private final Paint mBb10OverlayPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final RectF mBb10PillRect = new RectF();
+    private Drawable mBb10HideKeyboardIcon;
+    private Drawable mBb10MicIcon;
+    private final float mBb10Density;
 
     // Stuff to draw altCodeWhileTyping keys.
     private final ObjectAnimator mAltCodeKeyWhileTypingFadeoutAnimator;
@@ -139,6 +169,7 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
 
         final TypedArray mainKeyboardViewAttr = context.obtainStyledAttributes(
                 attrs, R.styleable.MainKeyboardView, defStyle, R.style.MainKeyboardView);
+        mBb10Density = context.getResources().getDisplayMetrics().density;
         final int ignoreAltCodeKeyTimeout = mainKeyboardViewAttr.getInt(
                 R.styleable.MainKeyboardView_ignoreAltCodeKeyTimeout, 0);
         final int gestureRecognitionUpdateTime = mainKeyboardViewAttr.getInt(
@@ -315,6 +346,9 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
         mSpaceKey = keyboard.getKey(Constants.CODE_SPACE);
         final int keyHeight = keyboard.mMostCommonKeyHeight - keyboard.mVerticalGap;
         mLanguageOnSpacebarTextSize = keyHeight * mLanguageOnSpacebarTextRatio;
+        if (!keyboard.mId.getElement().isAlphabet()) {
+            mBb10PredictionSlots.clear();
+        }
 
         if (AccessibilityUtils.Companion.getInstance().isAccessibilityEnabled()) {
             if (mAccessibilityDelegate == null) {
@@ -474,7 +508,172 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
     @Override
     protected void onDetachedFromWindow() {
         super.onDetachedFromWindow();
+        mBb10PredictionSlots.clear();
         mDrawingPreviewPlacerView.removeAllViews();
+    }
+
+    public void setBb10Predictions(@Nullable final SuggestedWords suggestedWords) {
+        if (!isBb10Style()) {
+            if (!mBb10PredictionSlots.isEmpty()) {
+                mBb10PredictionSlots.clear();
+                invalidate();
+            }
+            return;
+        }
+        final Keyboard keyboard = getKeyboard();
+        mBb10PredictionSlots.clear();
+        if (keyboard == null || !keyboard.mId.getElement().isAlphabet()
+                || suggestedWords == null || suggestedWords.isEmpty()
+                || suggestedWords instanceof PunctuationSuggestions
+                || suggestedWords.getInputStyle() == InputStyle.APPLICATION_SPECIFIED
+                || suggestedWords.isObsoleteSuggestions()) {
+            invalidate();
+            return;
+        }
+
+        final SuggestedWordInfo typedInfo = suggestedWords.getTypedWordInfo();
+        final String typedPrefix = (typedInfo != null && typedInfo.getWord() != null)
+                ? typedInfo.getWord().toLowerCase(Locale.getDefault()) : "";
+        final List<Key> usedKeys = new ArrayList<>();
+        final float minSpacing = Math.max(keyboard.mMostCommonKeyWidth * 2.2f, 64f * mBb10Density);
+
+        for (final SuggestedWordInfo info : suggestedWords.getSuggestedWordInfoList()) {
+            if (mBb10PredictionSlots.size() >= BB10_MAX_FLOATING_PREDICTIONS) break;
+            final String candidate = info.getWord();
+            if (candidate == null || candidate.trim().isEmpty()) continue;
+            if (candidate.indexOf(' ') >= 0 || candidate.length() > 16) continue;
+            if (!typedPrefix.isEmpty() && candidate.equalsIgnoreCase(typedPrefix)) continue;
+
+            final char targetChar;
+            if (!typedPrefix.isEmpty()
+                    && candidate.toLowerCase(Locale.getDefault()).startsWith(typedPrefix)
+                    && candidate.length() > typedPrefix.length()) {
+                targetChar = Character.toLowerCase(candidate.charAt(typedPrefix.length()));
+            } else {
+                targetChar = Character.toLowerCase(candidate.charAt(0));
+            }
+            if (!Character.isLetter(targetChar)) continue;
+
+            Key targetKey = null;
+            for (final Key k : keyboard.getSortedKeys()) {
+                final String lbl = k.getLabel();
+                if (lbl != null && lbl.length() == 1
+                        && Character.toLowerCase(lbl.charAt(0)) == targetChar) {
+                    targetKey = k;
+                    break;
+                }
+            }
+            if (targetKey == null || usedKeys.contains(targetKey)) continue;
+
+            final float centerX = targetKey.getDrawX() + getPaddingLeft() + targetKey.getDrawWidth() * 0.5f;
+            final float anchorY = targetKey.getY() + getPaddingTop();
+            boolean tooClose = false;
+            for (final Bb10PredictionSlot existing : mBb10PredictionSlots) {
+                if (Math.abs(existing.anchorTopY - anchorY) < targetKey.getHeight() * 0.6f
+                        && Math.abs(existing.centerX - centerX) < minSpacing) {
+                    tooClose = true;
+                    break;
+                }
+            }
+            if (tooClose) continue;
+
+            usedKeys.add(targetKey);
+            mBb10PredictionSlots.add(new Bb10PredictionSlot(candidate, centerX, anchorY));
+        }
+        invalidate();
+    }
+
+    @Override
+    protected void onDraw(@NonNull final Canvas canvas) {
+        super.onDraw(canvas);
+        if (isBb10Style() && !mBb10PredictionSlots.isEmpty()) {
+            drawBb10FloatingPredictions(canvas);
+        }
+    }
+
+    private void drawBb10FloatingPredictions(@NonNull final Canvas canvas) {
+        final float textSize = 11.5f * mBb10Density;
+        mBb10OverlayPaint.setTextSize(textSize);
+        mBb10OverlayPaint.setTextAlign(Align.CENTER);
+        mBb10OverlayPaint.setTypeface(KeyboardTypeface.resolve("A", Typeface.DEFAULT_BOLD));
+        final float padH = 4.5f * mBb10Density;
+        final float padV = 1.5f * mBb10Density;
+        final float radius = 2.5f * mBb10Density;
+        final float viewW = getWidth();
+        final Paint.FontMetrics fm = mBb10OverlayPaint.getFontMetrics();
+        final float textH = fm.descent - fm.ascent;
+
+        for (final Bb10PredictionSlot slot : mBb10PredictionSlots) {
+            final float textW = mBb10OverlayPaint.measureText(slot.word);
+            final float pillW = textW + padH * 2f;
+            float cx = slot.centerX;
+            if (viewW > pillW + 4f * mBb10Density) {
+                cx = Math.max(pillW * 0.5f + 2f * mBb10Density,
+                        Math.min(viewW - pillW * 0.5f - 2f * mBb10Density, cx));
+            }
+            final float pillTop = Math.max(0f, slot.anchorTopY + 1.5f * mBb10Density);
+            final float pillBottom = pillTop + textH + padV * 2f;
+            mBb10PillRect.set(cx - pillW * 0.5f, pillTop, cx + pillW * 0.5f, pillBottom);
+
+            mBb10OverlayPaint.setStyle(Paint.Style.FILL);
+            mBb10OverlayPaint.setColor(BB10_PREDICTION_PILL_BG);
+            canvas.drawRoundRect(mBb10PillRect, radius, radius, mBb10OverlayPaint);
+
+            mBb10OverlayPaint.setColor(BB10_ELECTRIC_BLUE);
+            mBb10OverlayPaint.setShadowLayer(2f * mBb10Density, 0f, 0.5f * mBb10Density, 0xCC000000);
+            canvas.drawText(slot.word, cx, pillTop + padV - fm.ascent, mBb10OverlayPaint);
+            mBb10OverlayPaint.clearShadowLayer();
+        }
+    }
+
+    private void drawBb10SpacebarDetails(@NonNull final Key key, @NonNull final Canvas canvas) {
+        final int w = key.getDrawWidth();
+        final int h = key.getHeight();
+        // Flat horizontal bracket icon (|________|) in authentic BB10 style
+        final float bracketW = Math.min(w * 0.42f, 68f * mBb10Density);
+        final float bracketH = Math.max(3.5f * mBb10Density, h * 0.11f);
+        final float left = (w - bracketW) * 0.5f;
+        final float right = left + bracketW;
+        final float bottom = h * 0.72f;
+        final float top = bottom - bracketH;
+        mBb10OverlayPaint.setStyle(Paint.Style.STROKE);
+        mBb10OverlayPaint.setStrokeWidth(Math.max(1.2f, 1.3f * mBb10Density));
+        mBb10OverlayPaint.setStrokeCap(Paint.Cap.SQUARE);
+        mBb10OverlayPaint.setColor(key.isPressedOrLocked() ? BB10_ELECTRIC_BLUE : BB10_BRACKET_COLOR);
+        canvas.drawLine(left, top, left, bottom, mBb10OverlayPaint);
+        canvas.drawLine(left, bottom, right, bottom, mBb10OverlayPaint);
+        canvas.drawLine(right, top, right, bottom, mBb10OverlayPaint);
+        mBb10OverlayPaint.setStyle(Paint.Style.FILL);
+
+        // Small dim grey dismiss-keyboard icon in the top-right corner of the spacebar
+        if (mBb10HideKeyboardIcon == null) {
+            final Drawable d = ContextCompat.getDrawable(getContext(), R.drawable.ic_hide_keyboard_bb10);
+            if (d != null) mBb10HideKeyboardIcon = d.mutate();
+        }
+        if (mBb10HideKeyboardIcon != null) {
+            final int size = Math.round(12f * mBb10Density);
+            final int pad = Math.round(4f * mBb10Density);
+            mBb10HideKeyboardIcon.setColorFilter(
+                    key.isPressedOrLocked() ? Color.WHITE : BB10_DIM_ICON_COLOR, PorterDuff.Mode.SRC_IN);
+            drawIcon(canvas, mBb10HideKeyboardIcon, w - size - pad, pad, size, size);
+        }
+    }
+
+    private void drawBb10PeriodMicIcon(@NonNull final Key key, @NonNull final Canvas canvas) {
+        if (mBb10MicIcon == null) {
+            final Drawable d = ContextCompat.getDrawable(getContext(), R.drawable.ic_mic_bb10);
+            if (d != null) mBb10MicIcon = d.mutate();
+        }
+        if (mBb10MicIcon != null) {
+            final int w = key.getDrawWidth();
+            final int h = key.getHeight();
+            final int size = Math.round(Math.min(12.5f * mBb10Density, h * 0.30f));
+            final int iconX = (w - size) / 2;
+            final int iconY = Math.round(h * 0.12f);
+            mBb10MicIcon.setColorFilter(
+                    key.isPressedOrLocked() ? Color.WHITE : BB10_DIM_ICON_COLOR, PorterDuff.Mode.SRC_IN);
+            drawIcon(canvas, mBb10MicIcon, iconX, iconY, size, size);
+        }
     }
 
     // Implements {@link DrawingProxy@showPopupKeysKeyboard(Key,PointerTracker)}.
@@ -710,23 +909,30 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
         }
         super.onDrawKeyTopVisuals(key, canvas, paint, params);
         final int code = key.getCode();
+        final boolean isBb10 = isBb10Style();
         if (code == Constants.CODE_SPACE) {
             final Keyboard keyboard = getKeyboard();
-            final boolean showWpLanguageLabel = mColors.getThemeStyle().equals(KeyboardTheme.STYLE_WINDOWS_PHONE)
-                    && keyboard != null
-                    && keyboard.mId.getElement().isAlphaOrSymbol()
-                    && key.getLabel() == null
-                    && key.getIcon(keyboard.mIconsSet, params.mAnimAlpha) == null;
-            // If input language are explicitly selected, or WP style shows language on spacebar.
-            if (mLanguageOnSpacebarFormatType != LanguageOnSpacebarUtils.FORMAT_TYPE_NONE || showWpLanguageLabel) {
-                drawLanguageOnSpacebar(key, canvas, paint);
+            if (isBb10) {
+                drawBb10SpacebarDetails(key, canvas);
+            } else {
+                final boolean showWpLanguageLabel = mColors.getThemeStyle().equals(KeyboardTheme.STYLE_WINDOWS_PHONE)
+                        && keyboard != null
+                        && keyboard.mId.getElement().isAlphaOrSymbol()
+                        && key.getLabel() == null
+                        && key.getIcon(keyboard.mIconsSet, params.mAnimAlpha) == null;
+                // If input language are explicitly selected, or WP style shows language on spacebar.
+                if (mLanguageOnSpacebarFormatType != LanguageOnSpacebarUtils.FORMAT_TYPE_NONE || showWpLanguageLabel) {
+                    drawLanguageOnSpacebar(key, canvas, paint);
+                }
             }
             // Whether space key needs to show the "..." popup hint for special purposes
-            if (key.isLongPressEnabled() && mHasMultipleEnabledIMEsOrSubtypes && Settings.getValues().mSpaceForLangChange) {
+            if (!isBb10 && key.isLongPressEnabled() && mHasMultipleEnabledIMEsOrSubtypes && Settings.getValues().mSpaceForLangChange) {
                 drawKeyPopupHint(key, canvas, paint, params);
             }
         } else if (code == KeyCode.LANGUAGE_SWITCH) {
             drawKeyPopupHint(key, canvas, paint, params);
+        } else if (isBb10 && ".".equals(key.getLabel()) && isBottomRowKey(key, getKeyboard())) {
+            drawBb10PeriodMicIcon(key, canvas);
         }
     }
 

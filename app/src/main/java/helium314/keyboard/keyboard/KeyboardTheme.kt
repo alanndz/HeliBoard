@@ -48,6 +48,7 @@ private constructor(val themeId: Int, @JvmField val mStyleId: Int) {
         const val STYLE_HOLO = "Holo"
         const val STYLE_ROUNDED = "Rounded"
         const val STYLE_WINDOWS_PHONE = "WindowsPhone"
+        const val STYLE_BLACKBERRY_10 = "BlackBerry10"
 
         // new themes that are just colors
         const val THEME_LIGHT = "light"
@@ -57,6 +58,7 @@ private constructor(val themeId: Int, @JvmField val mStyleId: Int) {
         const val THEME_BLACK = "black"
         const val THEME_WP_DARK = "wp_dark"
         const val THEME_WP_LIGHT = "wp_light"
+        const val THEME_BB10 = "bb10_dark"
         const val THEME_DYNAMIC = "dynamic"
         const val THEME_BLUE_GRAY = "blue_gray"
         const val THEME_BROWN = "brown"
@@ -76,6 +78,7 @@ private constructor(val themeId: Int, @JvmField val mStyleId: Int) {
             THEME_BLACK,
             THEME_WP_DARK,
             if (!isNight) THEME_WP_LIGHT else null,
+            THEME_BB10,
             if (!isNight) THEME_BLUE_GRAY else null,
             if (!isNight) THEME_BROWN else null,
             THEME_CHOCOLATE,
@@ -87,7 +90,7 @@ private constructor(val themeId: Int, @JvmField val mStyleId: Int) {
             if (!isNight) THEME_SAND else null,
             THEME_VIOLETTE
         )
-        val STYLES = arrayOf(STYLE_MATERIAL, STYLE_HOLO, STYLE_ROUNDED, STYLE_WINDOWS_PHONE)
+        val STYLES = arrayOf(STYLE_MATERIAL, STYLE_HOLO, STYLE_ROUNDED, STYLE_WINDOWS_PHONE, STYLE_BLACKBERRY_10)
 
         // These should be aligned with Keyboard.themeId and Keyboard.Case.keyboardTheme
         // attributes' values in attrs.xml.
@@ -98,6 +101,8 @@ private constructor(val themeId: Int, @JvmField val mStyleId: Int) {
         private const val THEME_ID_ROUNDED_BASE_BORDER = 4
         private const val THEME_ID_WP_BASE = 5
         private const val THEME_ID_WP_BASE_BORDER = 6
+        private const val THEME_ID_BB10_BASE = 7
+        private const val THEME_ID_BB10_BASE_BORDER = 8
         private const val DEFAULT_THEME_ID = THEME_ID_WP_BASE_BORDER
 
         private val KEYBOARD_THEMES = arrayOf(
@@ -107,7 +112,9 @@ private constructor(val themeId: Int, @JvmField val mStyleId: Int) {
             KeyboardTheme(THEME_ID_ROUNDED_BASE, R.style.KeyboardTheme_Rounded_Base),
             KeyboardTheme(THEME_ID_ROUNDED_BASE_BORDER, R.style.KeyboardTheme_Rounded_Base_Border),
             KeyboardTheme(THEME_ID_WP_BASE, R.style.KeyboardTheme_WindowsPhone_Base),
-            KeyboardTheme(THEME_ID_WP_BASE_BORDER, R.style.KeyboardTheme_WindowsPhone_Base_Border)
+            KeyboardTheme(THEME_ID_WP_BASE_BORDER, R.style.KeyboardTheme_WindowsPhone_Base_Border),
+            KeyboardTheme(THEME_ID_BB10_BASE, R.style.KeyboardTheme_BlackBerry10_Base),
+            KeyboardTheme(THEME_ID_BB10_BASE_BORDER, R.style.KeyboardTheme_BlackBerry10_Base_Border)
         )
 
         // named colors, with names from old settings
@@ -131,6 +138,7 @@ private constructor(val themeId: Int, @JvmField val mStyleId: Int) {
                 STYLE_HOLO -> THEME_ID_HOLO_BASE
                 STYLE_ROUNDED -> if (borders) THEME_ID_ROUNDED_BASE_BORDER else THEME_ID_ROUNDED_BASE
                 STYLE_WINDOWS_PHONE -> if (borders) THEME_ID_WP_BASE_BORDER else THEME_ID_WP_BASE
+                STYLE_BLACKBERRY_10 -> if (borders) THEME_ID_BB10_BASE_BORDER else THEME_ID_BB10_BASE
                 else -> if (borders) THEME_ID_LXX_BASE_BORDER else THEME_ID_LXX_BASE
             }
             return KEYBOARD_THEMES.firstOrNull { it.themeId == matchingId } ?: KEYBOARD_THEMES[DEFAULT_THEME_ID]
@@ -246,6 +254,21 @@ private constructor(val themeId: Int, @JvmField val mStyleId: Int) {
                     "#FFFFFF".toColorInt(),
                     "#000000".toColorInt(),
                     "#555555".toColorInt(),
+                    keyboardBackground = backgroundImage
+                )
+                THEME_BB10 -> DefaultColors(
+                    themeStyle,
+                    hasBorders,
+                    "#00A8E8".toColorInt(),
+                    "#050505".toColorInt(),
+                    "#232323".toColorInt(),
+                    "#101010".toColorInt(),
+                    "#101010".toColorInt(),
+                    "#FFFFFF".toColorInt(),
+                    "#8C8C8C".toColorInt(),
+                    "#00A8E8".toColorInt(),
+                    "#8C8C8C".toColorInt(),
+                    "#00A8E8".toColorInt(),
                     keyboardBackground = backgroundImage
                 )
                 THEME_BLUE_GRAY -> DefaultColors(

@@ -198,6 +198,8 @@
             <enum name="RoundedBaseBorder" value="4" />
             <enum name="WindowsPhoneBase" value="5" />
             <enum name="WindowsPhoneBaseBorder" value="6" />
+            <enum name="BlackBerry10Base" value="7" />
+            <enum name="BlackBerry10BaseBorder" value="8" />
         </attr>
         <!-- Touch position correction -->
         <attr name="touchPositionCorrectionData" format="reference" />
@@ -353,6 +355,8 @@
             <enum name="RoundedBaseBorder" value="4" />
             <enum name="WindowsPhoneBase" value="5" />
             <enum name="WindowsPhoneBaseBorder" value="6" />
+            <enum name="BlackBerry10Base" value="7" />
+            <enum name="BlackBerry10BaseBorder" value="8" />
         </attr>
         <attr name="navigateNext" format="boolean" />
         <attr name="navigatePrevious" format="boolean" />

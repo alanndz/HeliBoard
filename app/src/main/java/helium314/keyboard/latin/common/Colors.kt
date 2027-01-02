@@ -22,6 +22,7 @@ import androidx.core.graphics.BlendModeCompat
 import androidx.core.graphics.ColorUtils
 import androidx.core.graphics.drawable.DrawableCompat
 import androidx.core.graphics.drawable.toBitmap
+import helium314.keyboard.keyboard.KeyboardTheme.Companion.STYLE_BLACKBERRY_10
 import helium314.keyboard.keyboard.KeyboardTheme.Companion.STYLE_HOLO
 import helium314.keyboard.keyboard.KeyboardTheme.Companion.STYLE_MATERIAL
 import helium314.keyboard.keyboard.KeyboardTheme.Companion.STYLE_WINDOWS_PHONE
@@ -145,6 +146,8 @@ class DynamicColors(context: Context, override val themeStyle: String, override 
     private val accentColorFilter: ColorFilter
     private val wpPreviewBackgroundFilter: ColorFilter
     private val wpPressedIconFilter: ColorFilter
+    private val bb10PreviewBackgroundFilter = colorFilter(BB10_PREVIEW_BACKGROUND)
+    private val bb10PreviewTextFilter = colorFilter(Color.WHITE)
     /** color filter for the white action key icons in material theme, switches to gray if necessary for contrast */
     private val actionKeyIconColorFilter: ColorFilter?
 
@@ -207,7 +210,7 @@ class DynamicColors(context: Context, override val themeStyle: String, override 
         adjustedBackgroundStateList =
             if (themeStyle == STYLE_HOLO) {
                 pressedStateList(accent, adjustedBackground)
-            } else if (themeStyle == STYLE_WINDOWS_PHONE) {
+            } else if (themeStyle == STYLE_WINDOWS_PHONE || themeStyle == STYLE_BLACKBERRY_10) {
                 pressedStateList(accent, if (isNight) keyBackground else Color.WHITE)
             } else if (isNight) {
                 if (hasKeyBorders) pressedStateList(doubleAdjustedAccent, keyBackground)
@@ -216,12 +219,12 @@ class DynamicColors(context: Context, override val themeStyle: String, override 
                 pressedStateList(accent, Color.WHITE)
             }
 
-        val stripBackground = if (keyboardBackground == null && !hasKeyBorders && themeStyle != STYLE_WINDOWS_PHONE) {
+        val stripBackground = if (keyboardBackground == null && !hasKeyBorders && themeStyle != STYLE_WINDOWS_PHONE && themeStyle != STYLE_BLACKBERRY_10) {
             if (isDarkColor(background)) 0x16ffffff else 0x11000000
         } else {
             Color.TRANSPARENT
         }
-        val pressedStripElementBackground = if (themeStyle == STYLE_WINDOWS_PHONE) accent
+        val pressedStripElementBackground = if (themeStyle == STYLE_WINDOWS_PHONE || themeStyle == STYLE_BLACKBERRY_10) accent
         else if (keyboardBackground == null) adjustedBackground
         else if (isDarkColor(background)) 0x22ffffff else 0x11000000
         stripBackgroundList = pressedStateList(pressedStripElementBackground, stripBackground)
@@ -283,7 +286,7 @@ class DynamicColors(context: Context, override val themeStyle: String, override 
         keyTextFilter = colorFilter(keyText)
 
         actionKeyIconColorFilter = when {
-            themeStyle == STYLE_HOLO || themeStyle == STYLE_WINDOWS_PHONE -> keyTextFilter
+            themeStyle == STYLE_HOLO || themeStyle == STYLE_WINDOWS_PHONE || themeStyle == STYLE_BLACKBERRY_10 -> keyTextFilter
             // the white icon may not have enough contrast, and can't be adjusted by the user
             isBrightColor(accent) -> colorFilter(Color.DKGRAY)
             else -> null
@@ -294,15 +297,22 @@ class DynamicColors(context: Context, override val themeStyle: String, override 
         TOOL_BAR_KEY_ENABLED_BACKGROUND, EMOJI_CATEGORY_SELECTED, ACTION_KEY_BACKGROUND, CLIPBOARD_PIN -> accent
         SHIFT_KEY_ICON -> if (accentShiftedIcon) accent else keyText
         AUTOFILL_BACKGROUND_CHIP, GESTURE_PREVIEW, POPUP_KEYS_BACKGROUND, MORE_SUGGESTIONS_BACKGROUND -> adjustedBackground
-        KEY_PREVIEW_BACKGROUND -> if (themeStyle == STYLE_WINDOWS_PHONE) accent else adjustedBackground
+        KEY_PREVIEW_BACKGROUND -> when (themeStyle) {
+            STYLE_WINDOWS_PHONE -> accent
+            STYLE_BLACKBERRY_10 -> BB10_PREVIEW_BACKGROUND
+            else -> adjustedBackground
+        }
         TOOL_BAR_EXPAND_KEY_BACKGROUND -> if (!isNight) accent else doubleAdjustedBackground
         GESTURE_TRAIL -> gesture
-        KEY_PREVIEW_TEXT -> if (themeStyle == STYLE_WINDOWS_PHONE) {
-            if (isBrightColor(accent)) Color.DKGRAY else Color.WHITE
-        } else keyText
-        KEY_TEXT, SUGGESTION_AUTO_CORRECT, REMOVE_SUGGESTION_ICON, EMOJI_KEY_TEXT, POPUP_KEY_TEXT,
+        KEY_PREVIEW_TEXT -> when (themeStyle) {
+            STYLE_WINDOWS_PHONE -> if (isBrightColor(accent)) Color.DKGRAY else Color.WHITE
+            STYLE_BLACKBERRY_10 -> Color.WHITE
+            else -> keyText
+        }
+        KEY_TEXT, REMOVE_SUGGESTION_ICON, EMOJI_KEY_TEXT, POPUP_KEY_TEXT,
             KEY_ICON, POPUP_KEY_ICON, ONE_HANDED_MODE_BUTTON, EMOJI_CATEGORY, TOOL_BAR_KEY, FUNCTIONAL_KEY_TEXT,
             EMOJI_SEARCH_TEXT, CLIPBOARD_SUGGESTION_ICON -> keyText
+        SUGGESTION_AUTO_CORRECT -> if (themeStyle == STYLE_BLACKBERRY_10) accent else keyText
         KEY_HINT_TEXT -> keyHintText
         SPACE_BAR_TEXT -> spaceBarText
         FUNCTIONAL_KEY_BACKGROUND, EMOJI_SEARCH_BACKGROUND -> if (!isNight) functionalKey else doubleAdjustedKeyBackground
@@ -313,8 +323,9 @@ class DynamicColors(context: Context, override val themeStyle: String, override 
         STRIP_BACKGROUND -> if (!hasKeyBorders && themeStyle == STYLE_MATERIAL) adjustedBackground else background
         CLIPBOARD_SUGGESTION_BACKGROUND -> keyBackground
         NAVIGATION_BAR -> navBar
-        MORE_SUGGESTIONS_HINT, SUGGESTED_WORD, SUGGESTION_TYPED_WORD, SUGGESTION_VALID_WORD -> adjustedKeyText
-        ACTION_KEY_ICON -> if (themeStyle == STYLE_WINDOWS_PHONE) keyText else Color.WHITE
+        MORE_SUGGESTIONS_HINT, SUGGESTION_TYPED_WORD -> adjustedKeyText
+        SUGGESTED_WORD, SUGGESTION_VALID_WORD -> if (themeStyle == STYLE_BLACKBERRY_10) accent else adjustedKeyText
+        ACTION_KEY_ICON -> if (themeStyle == STYLE_WINDOWS_PHONE || themeStyle == STYLE_BLACKBERRY_10) keyText else Color.WHITE
         TOOL_BAR_EXPAND_KEY -> Color.WHITE
     }
 
@@ -353,8 +364,16 @@ class DynamicColors(context: Context, override val themeStyle: String, override 
         SHIFT_KEY_ICON -> if (accentShiftedIcon) accentColorFilter else keyTextFilter
         REMOVE_SUGGESTION_ICON, EMOJI_CATEGORY, KEY_TEXT,
             KEY_ICON, ONE_HANDED_MODE_BUTTON, TOOL_BAR_KEY, TOOL_BAR_EXPAND_KEY -> keyTextFilter
-        KEY_PREVIEW_BACKGROUND -> if (themeStyle == STYLE_WINDOWS_PHONE) wpPreviewBackgroundFilter else adjustedBackgroundFilter
-        KEY_PREVIEW_TEXT -> if (themeStyle == STYLE_WINDOWS_PHONE) wpPressedIconFilter else keyTextFilter
+        KEY_PREVIEW_BACKGROUND -> when (themeStyle) {
+            STYLE_WINDOWS_PHONE -> wpPreviewBackgroundFilter
+            STYLE_BLACKBERRY_10 -> bb10PreviewBackgroundFilter
+            else -> adjustedBackgroundFilter
+        }
+        KEY_PREVIEW_TEXT -> when (themeStyle) {
+            STYLE_WINDOWS_PHONE -> wpPressedIconFilter
+            STYLE_BLACKBERRY_10 -> bb10PreviewTextFilter
+            else -> keyTextFilter
+        }
         ACTION_KEY_ICON -> actionKeyIconColorFilter
         else -> colorFilter(get(color))
     }
@@ -363,7 +382,11 @@ class DynamicColors(context: Context, override val themeStyle: String, override 
         if (view.background == null)
             view.setBackgroundColor(Color.WHITE) // set white to make the color filters work
         when (color) {
-            KEY_PREVIEW_BACKGROUND -> view.background.colorFilter = if (themeStyle == STYLE_WINDOWS_PHONE) wpPreviewBackgroundFilter else adjustedBackgroundFilter
+            KEY_PREVIEW_BACKGROUND -> view.background.colorFilter = when (themeStyle) {
+                STYLE_WINDOWS_PHONE -> wpPreviewBackgroundFilter
+                STYLE_BLACKBERRY_10 -> bb10PreviewBackgroundFilter
+                else -> adjustedBackgroundFilter
+            }
             FUNCTIONAL_KEY_BACKGROUND, KEY_BACKGROUND, MORE_SUGGESTIONS_WORD_BACKGROUND, SPACE_BAR_BACKGROUND, STRIP_BACKGROUND, CLIPBOARD_SUGGESTION_BACKGROUND -> setColor(view.background, color)
             ONE_HANDED_MODE_BUTTON -> setColor(view.background, if (keyboardBackground == null) MAIN_BACKGROUND else STRIP_BACKGROUND)
             MORE_SUGGESTIONS_BACKGROUND -> view.background.colorFilter = backgroundFilter
@@ -416,6 +439,8 @@ class DefaultColors (
     private val suggestionTextFilter = colorFilter(suggestionText)
     private val accentColorFilter = colorFilter(accent)
     private val wpPressedIconFilter = colorFilter(if (isBrightColor(accent)) Color.DKGRAY else Color.WHITE)
+    private val bb10PreviewBackgroundFilter = colorFilter(BB10_PREVIEW_BACKGROUND)
+    private val bb10PreviewTextFilter = colorFilter(Color.WHITE)
 
     /** color filter for the white action key icons in material theme, switches to gray if necessary for contrast */
     private val actionKeyIconColorFilter: ColorFilter?
@@ -442,7 +467,7 @@ class DefaultColors (
             adjustedBackground = darken(background)
             doubleAdjustedBackground = darken(adjustedBackground)
         }
-        adjustedBackgroundStateList = if (themeStyle == STYLE_WINDOWS_PHONE) pressedStateList(accent, adjustedBackground)
+        adjustedBackgroundStateList = if (themeStyle == STYLE_WINDOWS_PHONE || themeStyle == STYLE_BLACKBERRY_10) pressedStateList(accent, adjustedBackground)
             else pressedStateList(doubleAdjustedBackground, adjustedBackground)
 
         val stripBackground: Int
@@ -453,6 +478,9 @@ class DefaultColors (
                 else 0x11000000
         } else if (themeStyle == STYLE_WINDOWS_PHONE) {
             stripBackground = background
+            pressedStripElementBackground = accent
+        } else if (themeStyle == STYLE_BLACKBERRY_10) {
+            stripBackground = BB10_STRIP_BACKGROUND
             pressedStripElementBackground = accent
         } else if (hasKeyBorders) {
             stripBackground = background
@@ -506,7 +534,7 @@ class DefaultColors (
         }
         keyTextFilter = colorFilter(keyText)
         actionKeyIconColorFilter = when {
-            themeStyle == STYLE_HOLO || themeStyle == STYLE_WINDOWS_PHONE -> keyTextFilter
+            themeStyle == STYLE_HOLO || themeStyle == STYLE_WINDOWS_PHONE || themeStyle == STYLE_BLACKBERRY_10 -> keyTextFilter
             // the white icon may not have enough contrast, and can't be adjusted by the user
             isBrightColor(accent) -> colorFilter(Color.DKGRAY)
             else -> null
@@ -518,12 +546,18 @@ class DefaultColors (
         SHIFT_KEY_ICON -> if (accentShiftedIcon) accent else keyText
         AUTOFILL_BACKGROUND_CHIP -> if (themeStyle == STYLE_MATERIAL && !hasKeyBorders) background else adjustedBackground
         GESTURE_PREVIEW, POPUP_KEYS_BACKGROUND, MORE_SUGGESTIONS_BACKGROUND -> adjustedBackground
-        KEY_PREVIEW_BACKGROUND -> if (themeStyle == STYLE_WINDOWS_PHONE) accent else adjustedBackground
+        KEY_PREVIEW_BACKGROUND -> when (themeStyle) {
+            STYLE_WINDOWS_PHONE -> accent
+            STYLE_BLACKBERRY_10 -> BB10_PREVIEW_BACKGROUND
+            else -> adjustedBackground
+        }
         TOOL_BAR_EXPAND_KEY_BACKGROUND, CLIPBOARD_SUGGESTION_BACKGROUND -> doubleAdjustedBackground
         GESTURE_TRAIL -> gesture
-        KEY_PREVIEW_TEXT -> if (themeStyle == STYLE_WINDOWS_PHONE) {
-            if (isBrightColor(accent)) Color.DKGRAY else Color.WHITE
-        } else keyText
+        KEY_PREVIEW_TEXT -> when (themeStyle) {
+            STYLE_WINDOWS_PHONE -> if (isBrightColor(accent)) Color.DKGRAY else Color.WHITE
+            STYLE_BLACKBERRY_10 -> Color.WHITE
+            else -> keyText
+        }
         KEY_TEXT, REMOVE_SUGGESTION_ICON, FUNCTIONAL_KEY_TEXT, KEY_ICON, EMOJI_KEY_TEXT,
             POPUP_KEY_TEXT, POPUP_KEY_ICON, EMOJI_SEARCH_TEXT, CLIPBOARD_SUGGESTION_ICON -> keyText
         KEY_HINT_TEXT -> keyHintText
@@ -533,11 +567,18 @@ class DefaultColors (
         MORE_SUGGESTIONS_WORD_BACKGROUND, MAIN_BACKGROUND -> background
         KEY_BACKGROUND -> keyBackground
         ACTION_KEY_POPUP_KEYS_BACKGROUND -> if (themeStyle == STYLE_HOLO) adjustedBackground else accent
-        STRIP_BACKGROUND -> if (!hasKeyBorders && themeStyle == STYLE_MATERIAL) adjustedBackground else background
+        STRIP_BACKGROUND -> when {
+            themeStyle == STYLE_BLACKBERRY_10 -> BB10_STRIP_BACKGROUND
+            !hasKeyBorders && themeStyle == STYLE_MATERIAL -> adjustedBackground
+            else -> background
+        }
         NAVIGATION_BAR -> navBar
-        SUGGESTION_AUTO_CORRECT, EMOJI_CATEGORY, TOOL_BAR_KEY, TOOL_BAR_EXPAND_KEY, ONE_HANDED_MODE_BUTTON -> suggestionText
-        MORE_SUGGESTIONS_HINT, SUGGESTED_WORD, SUGGESTION_TYPED_WORD, SUGGESTION_VALID_WORD -> adjustedSuggestionText
-        ACTION_KEY_ICON -> if (themeStyle == STYLE_WINDOWS_PHONE) keyText else Color.WHITE
+        SUGGESTION_AUTO_CORRECT -> suggestionText
+        EMOJI_CATEGORY, TOOL_BAR_KEY, TOOL_BAR_EXPAND_KEY, ONE_HANDED_MODE_BUTTON ->
+            if (themeStyle == STYLE_BLACKBERRY_10) keyText else suggestionText
+        MORE_SUGGESTIONS_HINT, SUGGESTED_WORD, SUGGESTION_TYPED_WORD, SUGGESTION_VALID_WORD ->
+            if (themeStyle == STYLE_BLACKBERRY_10) suggestionText else adjustedSuggestionText
+        ACTION_KEY_ICON -> if (themeStyle == STYLE_WINDOWS_PHONE || themeStyle == STYLE_BLACKBERRY_10) keyText else Color.WHITE
     }
 
     override fun setColor(drawable: Drawable, color: ColorType) {
@@ -574,7 +615,11 @@ class DefaultColors (
         if (view.background == null)
             view.setBackgroundColor(Color.WHITE) // set white to make the color filters work
         when (color) {
-            KEY_PREVIEW_BACKGROUND -> view.background.colorFilter = if (themeStyle == STYLE_WINDOWS_PHONE) accentColorFilter else adjustedBackgroundFilter
+            KEY_PREVIEW_BACKGROUND -> view.background.colorFilter = when (themeStyle) {
+                STYLE_WINDOWS_PHONE -> accentColorFilter
+                STYLE_BLACKBERRY_10 -> bb10PreviewBackgroundFilter
+                else -> adjustedBackgroundFilter
+            }
             POPUP_KEYS_BACKGROUND -> view.background.colorFilter = adjustedBackgroundFilter
             FUNCTIONAL_KEY_BACKGROUND, KEY_BACKGROUND, MORE_SUGGESTIONS_WORD_BACKGROUND, SPACE_BAR_BACKGROUND, STRIP_BACKGROUND, CLIPBOARD_SUGGESTION_BACKGROUND -> setColor(view.background, color)
             ONE_HANDED_MODE_BUTTON -> setColor(view.background, if (keyboardBackground == null) MAIN_BACKGROUND else STRIP_BACKGROUND)
@@ -598,9 +643,19 @@ class DefaultColors (
         EMOJI_CATEGORY_SELECTED, CLIPBOARD_PIN -> accentColorFilter
         SHIFT_KEY_ICON -> if (accentShiftedIcon) accentColorFilter else keyTextFilter
         KEY_TEXT, KEY_ICON -> keyTextFilter
-        REMOVE_SUGGESTION_ICON, EMOJI_CATEGORY, ONE_HANDED_MODE_BUTTON, TOOL_BAR_KEY, TOOL_BAR_EXPAND_KEY -> suggestionTextFilter
-        KEY_PREVIEW_BACKGROUND -> if (themeStyle == STYLE_WINDOWS_PHONE) accentColorFilter else adjustedBackgroundFilter
-        KEY_PREVIEW_TEXT -> if (themeStyle == STYLE_WINDOWS_PHONE) wpPressedIconFilter else keyTextFilter
+        REMOVE_SUGGESTION_ICON -> suggestionTextFilter
+        EMOJI_CATEGORY, ONE_HANDED_MODE_BUTTON, TOOL_BAR_KEY, TOOL_BAR_EXPAND_KEY ->
+            if (themeStyle == STYLE_BLACKBERRY_10) keyTextFilter else suggestionTextFilter
+        KEY_PREVIEW_BACKGROUND -> when (themeStyle) {
+            STYLE_WINDOWS_PHONE -> accentColorFilter
+            STYLE_BLACKBERRY_10 -> bb10PreviewBackgroundFilter
+            else -> adjustedBackgroundFilter
+        }
+        KEY_PREVIEW_TEXT -> when (themeStyle) {
+            STYLE_WINDOWS_PHONE -> wpPressedIconFilter
+            STYLE_BLACKBERRY_10 -> bb10PreviewTextFilter
+            else -> keyTextFilter
+        }
         ACTION_KEY_ICON -> actionKeyIconColorFilter
         else -> colorFilter(get(color)) // create color filter (not great for performance, so the frequently used filters should be stored)
     }
@@ -663,6 +718,9 @@ class AllColors(private val colorMap: EnumMap<ColorType, Int>, override val them
 
     private fun getColorFilter(color: ColorType) = colorFilters.getOrPut(color) { colorFilter(get(color)) }
 }
+
+private const val BB10_PREVIEW_BACKGROUND = 0xFF3A3A3A.toInt()
+private const val BB10_STRIP_BACKGROUND = 0xFF0D0D0D.toInt()
 
 private fun colorFilter(color: Int, mode: BlendModeCompat = BlendModeCompat.MODULATE): ColorFilter {
     // using !! for the color filter because null is only returned for unsupported blend modes, which are not used

@@ -1,0 +1,144 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-only -->
+<resources xmlns:android="http://schemas.android.com/apk/res/android">
+    <style name="KeyboardTheme.BlackBerry10_Base" parent="Keyboard">
+        <item name="keyboardStyle">@style/Keyboard.BlackBerry10_Base</item>
+        <item name="keyboardViewStyle">@style/KeyboardView.BlackBerry10_Base</item>
+        <item name="mainKeyboardViewStyle">@style/MainKeyboardView.BlackBerry10_Base</item>
+        <item name="emojiPalettesViewStyle">@style/EmojiPalettesView.BlackBerry10_Base</item>
+        <item name="clipboardHistoryViewStyle">@style/ClipboardHistoryView.BlackBerry10_Base</item>
+        <item name="popupKeysKeyboardStyle">@style/PopupKeysKeyboard.BlackBerry10_Base</item>
+        <item name="popupKeysKeyboardViewStyle">@style/PopupKeysKeyboardView.BlackBerry10_Base</item>
+        <item name="popupKeysKeyboardViewForActionStyle">@style/PopupKeysKeyboardView.BlackBerry10_Base.Action</item>
+        <item name="suggestionStripViewStyle">@style/SuggestionStripView.BlackBerry10_Base</item>
+        <item name="suggestionWordStyle">@style/SuggestionWord.BlackBerry10_Base</item>
+    </style>
+
+    <style
+        name="Keyboard.BlackBerry10_Base"
+        parent="Keyboard"
+        >
+        <!-- Aligned with KeyboardTheme.THEME_ID_BB10_* and attrs.xml -->
+        <item name="themeId">BlackBerry10Base</item>
+        <!-- Flush horizontal seams (drawn crisp in #050505) and metallic silver frets between rows -->
+        <item name="horizontalGap">0%p</item>
+        <item name="verticalGap">2.3%p</item>
+        <item name="keyboardTopPadding">2.0%p</item>
+        <item name="keyboardBottomPadding">1.0%p</item>
+    </style>
+
+    <style
+        name="KeyboardView.BlackBerry10_Base"
+        parent="KeyboardView.LXX"
+        >
+        <item name="android:background">@drawable/keyboard_background_bb10_base</item>
+        <item name="keyBackground">@drawable/btn_keyboard_key_bb10_base</item>
+        <item name="functionalKeyBackground">@drawable/btn_keyboard_key_bb10_base</item>
+        <item name="spacebarNoBorderBackground">@drawable/btn_keyboard_spacebar_bb10_base</item>
+        <item name="keyTextInactivatedColor">@color/key_text_inactivated_color_holo</item>
+        <item name="keyShiftedLetterHintInactivatedColor">@color/key_text_inactivated_color_holo</item>
+        <item name="keyShiftedLetterHintActivatedColor">@color/key_text_color_lxx_dark</item>
+        <!-- Crisp Source Sans 3 proportions (~20sp uppercase capitals on standard rows), zero text shadow -->
+        <item name="keyLetterSize">@fraction/config_key_letter_ratio_bb10</item>
+        <item name="keyLargeLetterRatio">@fraction/config_key_large_letter_ratio_bb10</item>
+        <item name="keyLabelSize">@fraction/config_key_label_ratio_bb10</item>
+        <item name="keyHintLetterRatio">@fraction/config_key_hint_letter_ratio_bb10</item>
+        <item name="keyHintLabelRatio">@fraction/config_key_hint_label_ratio_bb10</item>
+        <item name="keyShiftedLetterHintRatio">@fraction/config_key_shifted_letter_hint_ratio_bb10</item>
+        <item name="keyPreviewTextRatio">@fraction/config_key_preview_text_ratio_bb10</item>
+        <item name="keyTextShadowRadius">-1.0</item>
+        <item name="keyHintLetterPadding">4dp</item>
+        <item name="keyHintLabelVerticalAdjustment">0%p</item>
+    </style>
+
+    <style
+        name="MainKeyboardView.BlackBerry10_Base"
+        parent="KeyboardView.BlackBerry10_Base"
+        >
+        <item name="popupKeysKeyboardForActionLayout">@layout/popup_keys_keyboard_for_action_lxx</item>
+        <item name="keyPreviewBackground">@drawable/keyboard_key_feedback_bb10_base</item>
+        <item name="keyPreviewOffset">@dimen/config_key_preview_offset_bb10</item>
+        <item name="languageOnSpacebarTextShadowRadius">-1.0</item>
+        <item name="languageOnSpacebarTextRatio">@fraction/config_language_on_spacebar_text_ratio_bb10</item>
+    </style>
+
+    <style
+        name="EmojiPalettesView.BlackBerry10_Base"
+        parent="MainKeyboardView.BlackBerry10_Base"
+        >
+        <item name="categoryPageIndicatorBackground">@color/emoji_tab_page_indicator_background_holo</item>
+        <item name="iconEmojiRecentsTab">@drawable/ic_emoji_recents_lxx</item>
+        <item name="iconEmojiSmileysTab">@drawable/ic_emoji_smileys_emotion_lxx</item>
+        <item name="iconEmojiPeopleTab">@drawable/ic_emoji_people_body_lxx</item>
+        <item name="iconEmojiNatureTab">@drawable/ic_emoji_animals_nature_lxx</item>
+        <item name="iconEmojiFoodTab">@drawable/ic_emoji_food_drink_lxx</item>
+        <item name="iconEmojiTravelPlacesTab">@drawable/ic_emoji_travel_places_lxx</item>
+        <item name="iconEmojiActivitiesTab">@drawable/ic_emoji_activities_lxx</item>
+        <item name="iconEmojiObjectsTab">@drawable/ic_emoji_objects_lxx</item>
+        <item name="iconEmojiSymbolsTab">@drawable/ic_emoji_symbols_lxx</item>
+        <item name="iconEmojiFlagsTab">@drawable/ic_emoji_flags_lxx</item>
+        <item name="iconEmojiEmoticonsTab">@drawable/ic_emoji_emoticons_lxx</item>
+    </style>
+
+    <style
+        name="ClipboardHistoryView.BlackBerry10_Base"
+        parent="MainKeyboardView.BlackBerry10_Base"
+        >
+        <item name="iconPinnedClip">@drawable/ic_clipboard_pin_lxx</item>
+    </style>
+
+    <style
+        name="PopupKeysKeyboard.BlackBerry10_Base"
+        parent="Keyboard.BlackBerry10_Base"
+        >
+        <item name="keyboardTopPadding">0%p</item>
+        <item name="keyboardBottomPadding">0%p</item>
+        <item name="keyboardLeftPadding">0%p</item>
+        <item name="keyboardRightPadding">0%p</item>
+        <item name="horizontalGap">0%p</item>
+        <item name="touchPositionCorrectionData">@null</item>
+    </style>
+
+    <style
+        name="PopupKeysKeyboardView.BlackBerry10_Base"
+        parent="KeyboardView.BlackBerry10_Base"
+        >
+        <item name="android:background">@drawable/keyboard_popup_panel_background_bb10_base</item>
+        <item name="keyBackground">@drawable/btn_keyboard_key_popup_bb10_base</item>
+        <item name="divider">@drawable/popup_keys_divider</item>
+        <item name="keyTypeface">normal</item>
+        <item name="verticalCorrection">@dimen/config_popup_keys_keyboard_vertical_correction_holo</item>
+    </style>
+
+    <style
+        name="PopupKeysKeyboardView.BlackBerry10_Base.Action"
+        parent="PopupKeysKeyboardView.BlackBerry10_Base"
+        >
+        <item name="android:background">@android:color/transparent</item>
+        <item name="keyBackground">@drawable/btn_keyboard_key_popup_action_bb10_base</item>
+        <item name="divider">@null</item>
+        <item name="keyLabelFlags">keepBackgroundAspectRatio</item>
+    </style>
+
+    <style
+        name="SuggestionStripView.BlackBerry10_Base"
+        parent="KeyboardView.BlackBerry10_Base"
+        >
+        <item name="suggestionsCountInStrip">@integer/config_suggestions_count_in_strip</item>
+        <item name="centerSuggestionPercentile">@fraction/config_center_suggestion_percentile</item>
+        <item name="maxMoreSuggestionsRow">@integer/config_max_more_suggestions_row</item>
+        <item name="minMoreSuggestionsWidth">@fraction/config_min_more_suggestions_width</item>
+        <item name="android:background">@drawable/suggestion_strip_background_bb10</item>
+        <item name="android:src">@drawable/suggestions_strip_divider</item>
+        <item name="suggestionStripOptions">autoCorrectBold|validTypedWordBold</item>
+        <item name="alphaObsoleted">70%</item>
+    </style>
+
+    <style
+        name="SuggestionWord.BlackBerry10_Base"
+        parent="SuggestionWord"
+        >
+        <item name="android:background">@drawable/btn_suggestion_bb10_base</item>
+        <item name="android:textColor">#00A8E8</item>
+    </style>
+</resources>

@@ -1333,6 +1333,7 @@ public class LatinIME extends InputMethodService implements
                 mSuggestionStripView.setToolbarVisibility(false);
             }
         }
+        mKeyboardSwitcher.updateBb10Predictions(noSuggestionsFromDictionaries ? null : suggestedWords);
     }
 
     @Override
@@ -1391,6 +1392,7 @@ public class LatinIME extends InputMethodService implements
         final SettingsValues currentSettings = mSettings.getCurrent();
         if (tryShowClipboardSuggestion()) {
             // clipboard suggestion has been set
+            mKeyboardSwitcher.updateBb10Predictions(null);
             if (hasSuggestionStripView() && currentSettings.mAutoHideToolbar)
                 mSuggestionStripView.setToolbarVisibility(false);
             return;
