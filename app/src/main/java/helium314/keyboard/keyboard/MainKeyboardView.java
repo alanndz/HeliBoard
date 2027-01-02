@@ -106,7 +106,7 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
     private static final int BB10_PREDICTION_TEXT_COLOR = Color.WHITE;
     private static final int BB10_PREDICTION_HALO_COLOR = 0xCC000000;
     private static final int BB10_MAX_FLOATING_PREDICTIONS = 3;
-    private static final long BB10_FLY_ANIM_DURATION_MS = 280L;
+    private static final long BB10_FLY_ANIM_DURATION_MS = 250L;
     private static final class Bb10PredictionSlot {
         final String word;
         final SuggestedWordInfo wordInfo;
@@ -687,7 +687,7 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
         final String typedPrefix = (typedInfo != null && typedInfo.getWord() != null)
                 ? typedInfo.getWord().toLowerCase(Locale.getDefault()) : "";
         final List<Key> usedKeys = new ArrayList<>();
-        final float minSpacing = Math.max(keyboard.mMostCommonKeyWidth * 2.2f, 64f * mBb10Density);
+        final float minSpacing = Math.max(keyboard.mMostCommonKeyWidth * 2.5f, 82f * mBb10Density);
         final float dividerHalfH = (keyboard.mVerticalGap > 0
                 ? keyboard.mVerticalGap
                 : Math.round(5.25f * mBb10Density)) * 0.5f;
@@ -752,9 +752,9 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
         // Subtle dark halo stroke so white text remains crisp over the silver metallic divider without a black box
         mBb10OverlayPaint.setStyle(Paint.Style.STROKE);
         mBb10OverlayPaint.setStrokeJoin(Paint.Join.ROUND);
-        mBb10OverlayPaint.setStrokeWidth(1.5f * mBb10Density);
+        mBb10OverlayPaint.setStrokeWidth(1.8f * mBb10Density);
         mBb10OverlayPaint.setColor(BB10_PREDICTION_HALO_COLOR);
-        mBb10OverlayPaint.setAlpha((alpha * 204) / 255);
+        mBb10OverlayPaint.setAlpha((alpha * 210) / 255);
         mBb10OverlayPaint.clearShadowLayer();
         canvas.drawText(word, cx, baselineY, mBb10OverlayPaint);
 
@@ -762,22 +762,23 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
         mBb10OverlayPaint.setStyle(Paint.Style.FILL);
         mBb10OverlayPaint.setColor(BB10_PREDICTION_TEXT_COLOR);
         mBb10OverlayPaint.setAlpha(alpha);
-        mBb10OverlayPaint.setShadowLayer(1.8f * mBb10Density, 0f, 0.6f * mBb10Density,
-                Color.argb((alpha * 210) / 255, 0, 0, 0));
+        mBb10OverlayPaint.setShadowLayer(2.0f * mBb10Density, 0f, 0.7f * mBb10Density,
+                Color.argb((alpha * 215) / 255, 0, 0, 0));
         canvas.drawText(word, cx, baselineY, mBb10OverlayPaint);
         mBb10OverlayPaint.clearShadowLayer();
         mBb10OverlayPaint.setAlpha(255);
     }
 
     private void drawBb10FloatingPredictions(@NonNull final Canvas canvas) {
-        final float baseTextSize = 12.5f * mBb10Density;
+        final float baseTextSize = 18.1f * mBb10Density;
         mBb10OverlayPaint.setTextSize(baseTextSize);
         mBb10OverlayPaint.setTextAlign(Align.CENTER);
         mBb10OverlayPaint.setTypeface(KeyboardTypeface.resolve("A", Typeface.DEFAULT_BOLD));
         final float viewW = getWidth();
         final Paint.FontMetrics fm = mBb10OverlayPaint.getFontMetrics();
+        final float textH = fm.descent - fm.ascent;
         final float marginX = 3f * mBb10Density;
-        final float minTopBaseline = -fm.ascent + 0.5f * mBb10Density;
+        final float minTopBaseline = -fm.ascent * 0.55f;
 
         for (final Bb10PredictionSlot slot : mBb10PredictionSlots) {
             final float halfW = mBb10OverlayPaint.measureText(slot.word) * 0.5f;
@@ -785,9 +786,9 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
             if (viewW > (halfW + marginX) * 2f) {
                 cx = Math.max(halfW + marginX, Math.min(viewW - halfW - marginX, cx));
             }
-            // Centered vertically on the metallic divider directly above the target letter key
-            final float baselineY = Math.max(minTopBaseline,
-                    slot.dividerCenterY - (fm.ascent + fm.descent) * 0.5f);
+            // Raised 30% higher so the word rests cleanly halfway above the metallic row divider
+            final float raisedBaselineY = slot.dividerCenterY - (fm.ascent + fm.descent) * 0.5f - textH * 0.30f;
+            final float baselineY = Math.max(minTopBaseline, raisedBaselineY);
             slot.drawnCenterX = cx;
             slot.drawnBaselineY = baselineY;
             slot.drawnHalfWidth = halfW;
@@ -796,20 +797,21 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
 
         if (!mBb10FlyingPredictions.isEmpty()) {
             final long now = SystemClock.uptimeMillis();
-            final float flyDistance = 44f * mBb10Density;
+            final float flyDistance = 46f * mBb10Density;
             final Iterator<Bb10FlyingPrediction> it = mBb10FlyingPredictions.iterator();
             while (it.hasNext()) {
                 final Bb10FlyingPrediction anim = it.next();
-                final float progress = (now - anim.startTimeMs) / (float) BB10_FLY_ANIM_DURATION_MS;
+                final float progress = Math.max(0f, (now - anim.startTimeMs) / (float) BB10_FLY_ANIM_DURATION_MS);
                 if (progress >= 1f) {
                     it.remove();
                     continue;
                 }
-                final float inv = 1f - Math.max(0f, progress);
-                final float eased = 1f - inv * inv * inv;
-                final int alpha = Math.max(0, Math.min(255, Math.round(255f * (1f - eased))));
-                final float animY = anim.startBaselineY - eased * flyDistance;
-                mBb10OverlayPaint.setTextSize(baseTextSize * (1f + 0.14f * eased));
+                final float inv = 1f - progress;
+                final float moveEased = 1f - inv * inv;
+                // Ease-in fade keeps the word clearly visible as it lifts off, then dissolves smoothly to 0 at 250ms
+                final int alpha = Math.max(0, Math.min(255, Math.round(255f * (1f - progress * progress))));
+                final float animY = anim.startBaselineY - moveEased * flyDistance;
+                mBb10OverlayPaint.setTextSize(baseTextSize * (1f + 0.10f * moveEased));
                 drawBb10PredictionText(canvas, anim.word, anim.centerX, animY, alpha);
             }
             mBb10OverlayPaint.setTextSize(baseTextSize);

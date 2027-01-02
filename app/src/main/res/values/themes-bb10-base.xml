@@ -116,10 +116,9 @@
         name="PopupKeysKeyboardView.BlackBerry10_Base.Action"
         parent="PopupKeysKeyboardView.BlackBerry10_Base"
         >
-        <item name="android:background">@android:color/transparent</item>
-        <item name="keyBackground">@drawable/btn_keyboard_key_popup_action_bb10_base</item>
-        <item name="divider">@null</item>
-        <item name="keyLabelFlags">keepBackgroundAspectRatio</item>
+        <item name="android:background">@drawable/keyboard_popup_panel_background_bb10_base</item>
+        <item name="keyBackground">@drawable/btn_keyboard_key_popup_bb10_base</item>
+        <item name="divider">@drawable/popup_keys_divider</item>
     </style>
 
     <style

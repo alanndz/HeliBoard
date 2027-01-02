@@ -319,8 +319,12 @@ class DynamicColors(context: Context, override val themeStyle: String, override 
         SPACE_BAR_BACKGROUND -> spaceBar
         MORE_SUGGESTIONS_WORD_BACKGROUND, MAIN_BACKGROUND -> background
         KEY_BACKGROUND -> keyBackground
-        ACTION_KEY_POPUP_KEYS_BACKGROUND -> if (themeStyle == STYLE_HOLO) adjustedBackground else accent
-        STRIP_BACKGROUND -> if (!hasKeyBorders && themeStyle == STYLE_MATERIAL) adjustedBackground else background
+        ACTION_KEY_POPUP_KEYS_BACKGROUND -> if (themeStyle == STYLE_HOLO || themeStyle == STYLE_BLACKBERRY_10) adjustedBackground else accent
+        STRIP_BACKGROUND -> when {
+            themeStyle == STYLE_BLACKBERRY_10 && isNight -> BB10_STRIP_BACKGROUND
+            !hasKeyBorders && themeStyle == STYLE_MATERIAL -> adjustedBackground
+            else -> background
+        }
         CLIPBOARD_SUGGESTION_BACKGROUND -> keyBackground
         NAVIGATION_BAR -> navBar
         MORE_SUGGESTIONS_HINT, SUGGESTION_TYPED_WORD -> adjustedKeyText
@@ -338,7 +342,7 @@ class DynamicColors(context: Context, override val themeStyle: String, override 
             SPACE_BAR_BACKGROUND -> spaceBarStateList
             POPUP_KEYS_BACKGROUND -> adjustedBackgroundStateList
             STRIP_BACKGROUND -> stripBackgroundList
-            ACTION_KEY_POPUP_KEYS_BACKGROUND -> if (themeStyle == STYLE_HOLO) adjustedBackgroundStateList
+            ACTION_KEY_POPUP_KEYS_BACKGROUND -> if (themeStyle == STYLE_HOLO || themeStyle == STYLE_BLACKBERRY_10) adjustedBackgroundStateList
                 else actionKeyStateList
             TOOL_BAR_KEY -> toolbarKeyStateList
             else -> null // use color filter
@@ -452,10 +456,11 @@ class DefaultColors (
     private val spaceBarStateList: ColorStateList
     private val adjustedBackgroundStateList: ColorStateList
     private val stripBackgroundList: ColorStateList
+    private val toolbarKeyColor = if (themeStyle == STYLE_BLACKBERRY_10) keyText else suggestionText
     private val toolbarKeyStateList = activatedStateList(
-        suggestionText,
-        if (isBrightColor(suggestionText)) darken(darken(suggestionText))
-        else brighten(brighten(suggestionText))
+        toolbarKeyColor,
+        if (isBrightColor(toolbarKeyColor)) darken(darken(toolbarKeyColor))
+        else brighten(brighten(toolbarKeyColor))
     )
     private var backgroundSetupDone = false
 
@@ -566,7 +571,7 @@ class DefaultColors (
         SPACE_BAR_BACKGROUND -> spaceBar
         MORE_SUGGESTIONS_WORD_BACKGROUND, MAIN_BACKGROUND -> background
         KEY_BACKGROUND -> keyBackground
-        ACTION_KEY_POPUP_KEYS_BACKGROUND -> if (themeStyle == STYLE_HOLO) adjustedBackground else accent
+        ACTION_KEY_POPUP_KEYS_BACKGROUND -> if (themeStyle == STYLE_HOLO || themeStyle == STYLE_BLACKBERRY_10) adjustedBackground else accent
         STRIP_BACKGROUND -> when {
             themeStyle == STYLE_BLACKBERRY_10 -> BB10_STRIP_BACKGROUND
             !hasKeyBorders && themeStyle == STYLE_MATERIAL -> adjustedBackground
@@ -590,7 +595,7 @@ class DefaultColors (
             SPACE_BAR_BACKGROUND -> spaceBarStateList
             POPUP_KEYS_BACKGROUND -> adjustedBackgroundStateList
             STRIP_BACKGROUND -> stripBackgroundList
-            ACTION_KEY_POPUP_KEYS_BACKGROUND -> if (themeStyle == STYLE_HOLO) adjustedBackgroundStateList
+            ACTION_KEY_POPUP_KEYS_BACKGROUND -> if (themeStyle == STYLE_HOLO || themeStyle == STYLE_BLACKBERRY_10) adjustedBackgroundStateList
                 else actionKeyStateList
             TOOL_BAR_KEY -> toolbarKeyStateList
             else -> null // use color filter

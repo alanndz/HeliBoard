@@ -166,7 +166,13 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
         }
 
         // toolbar keys setup (no need to hide them any more when locked, because then suggestion strip is gone anyway
-        for (key in getEnabledToolbarKeys(context.prefs())) {
+        // BlackBerry 10 mode shows only Settings and Voice input in the toolbar without altering user prefs for other styles
+        val toolbarKeysToShow = if (colors.themeStyle == KeyboardTheme.STYLE_BLACKBERRY_10) {
+            listOf(ToolbarKey.SETTINGS, ToolbarKey.VOICE)
+        } else {
+            getEnabledToolbarKeys(context.prefs())
+        }
+        for (key in toolbarKeysToShow) {
             val button = createToolbarKey(context, key)
             button.layoutParams = toolbarKeyLayoutParams
             setupKey(button, colors)
