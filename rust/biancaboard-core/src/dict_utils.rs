@@ -363,6 +363,42 @@ impl ExtendableBuffer {
         }
     }
 
+    pub fn read_uint_and_advance(&self, size: usize, pos: &mut usize) -> Option<u32> {
+        let v = self.read_uint(size, *pos)?;
+        *pos = pos.checked_add(size)?;
+        Some(v)
+    }
+
+    pub fn read_sint24_and_advance(&self, pos: &mut usize) -> Option<i32> {
+        if self.is_in_additional(*pos) {
+            let mut rel = *pos - self.original.len();
+            let v = read_sint24_and_advance(&self.additional[..self.used_additional], &mut rel)?;
+            *pos = rel + self.original.len();
+            Some(v)
+        } else {
+            read_sint24_and_advance(&self.original, pos)
+        }
+    }
+
+    pub fn slice_for_pos(&self, pos: usize) -> Option<(&[u8], usize, usize)> {
+        if self.is_in_additional(pos) {
+            let rel = pos - self.original.len();
+            if rel > self.used_additional {
+                return None;
+            }
+            Some((&self.additional[..self.used_additional], rel, self.original.len()))
+        } else {
+            Some((&self.original, pos, 0))
+        }
+    }
+
+    pub fn to_vec(&self) -> Vec<u8> {
+        let mut out = Vec::with_capacity(self.tail_position());
+        out.extend_from_slice(&self.original);
+        out.extend_from_slice(&self.additional[..self.used_additional]);
+        out
+    }
+
     pub fn extend(&mut self, size: usize) -> bool {
         let tail = self.tail_position();
         self.check_and_prepare_writing(tail, size)
@@ -554,6 +590,10 @@ impl SparseTable {
         }
     }
 
+    pub fn is_near_size_limit(&self) -> bool {
+        self.index_buf.is_near_size_limit() || self.content_buf.is_near_size_limit()
+    }
+
     pub fn set(&mut self, id: i32, value: u32) -> bool {
         let Some(pos_in_index) = self.pos_in_index_table(id) else {
             return false;
@@ -734,6 +774,11 @@ impl BbTrieMap {
     #[inline]
     pub fn is_near_size_limit(&self) -> bool {
         self.buf.is_near_size_limit()
+    }
+
+    #[inline]
+    pub fn as_buffer(&self) -> &ExtendableBuffer {
+        &self.buf
     }
 
     #[inline]
@@ -1425,6 +1470,45 @@ impl TerminalPositionLookupTable {
         Self {
             buf: ExtendableBuffer::new(DEFAULT_MAX_ADDITIONAL_BUFFER_SIZE),
             size: 0,
+        }
+    }
+
+    pub fn from_bytes(data: Vec<u8>) -> Self {
+        let size = data.len() / V4_TERMINAL_ADDRESS_SIZE;
+        Self {
+            buf: ExtendableBuffer::from_original(data, DEFAULT_MAX_ADDITIONAL_BUFFER_SIZE),
+            size,
+        }
+    }
+
+    #[inline]
+    pub fn is_near_size_limit(&self) -> bool {
+        self.buf.is_near_size_limit()
+    }
+
+    #[inline]
+    pub fn next_terminal_id(&self) -> i32 {
+        self.size as i32
+    }
+
+    #[inline]
+    pub fn as_buffer(&self) -> &ExtendableBuffer {
+        &self.buf
+    }
+
+    pub fn compact_to_vec(&self) -> Option<Vec<u8>> {
+        let used_bytes = self.size.checked_mul(V4_TERMINAL_ADDRESS_SIZE)?;
+        if used_bytes < self.buf.tail_position() {
+            let mut compacted = TerminalPositionLookupTable::new();
+            for i in 0..self.size {
+                let pos = self.get_terminal_pt_node_position(i as i32);
+                if !compacted.set_terminal_pt_node_position(i as i32, pos) {
+                    return None;
+                }
+            }
+            Some(compacted.buf.to_vec())
+        } else {
+            Some(self.buf.to_vec())
         }
     }
 

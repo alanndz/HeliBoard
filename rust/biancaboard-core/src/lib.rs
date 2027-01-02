@@ -12,10 +12,12 @@ pub mod dict_utils;
 pub mod edit_distance;
 pub mod forgetting_curve;
 pub mod geometry;
+pub mod os_utils;
 pub mod probability_utils;
 pub mod proximity;
 pub mod suggest_engine;
 pub mod suggest_policy;
+pub mod ver4_dict;
 
 #[cfg(target_os = "android")]
 use jni::{

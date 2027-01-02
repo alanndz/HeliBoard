@@ -17,8 +17,10 @@ use crate::defines::{
 use crate::dict_utils::{
     advance_position_to_behind_string, detect_format_version, read_code_point_and_advance,
     read_sint24_and_advance, read_string_and_advance, read_uint16, read_uint24, read_uint32,
-    read_uint8, FORMAT_UNKNOWN_VERSION,
+    read_uint8, ExtendableBuffer, DEFAULT_MAX_ADDITIONAL_BUFFER_SIZE, FORMAT_UNKNOWN_VERSION,
+    FORMAT_VERSION_402, FORMAT_VERSION_403, FORMAT_VERSION_4_ONLY_FOR_TESTING, MAGIC_NUMBER,
 };
+use crate::os_utils::TimeKeeper;
 use crate::probability_utils::{backoff, compute_probability_for_bigram};
 
 // ---------- Header constants ----------
@@ -263,6 +265,31 @@ pub fn skip_all_shortcuts(buf: &[u8], pos: &mut usize) -> bool {
 
 // ---------- Dictionary Header ----------
 
+pub const MULTIPLE_WORDS_DEMOTION_RATE_KEY: &str = "MULTIPLE_WORDS_DEMOTION_RATE";
+pub const REQUIRES_GERMAN_UMLAUT_PROCESSING_KEY: &str = "REQUIRES_GERMAN_UMLAUT_PROCESSING";
+pub const IS_DECAYING_DICT_KEY: &str = "USES_FORGETTING_CURVE";
+pub const DATE_KEY: &str = "date";
+pub const LAST_DECAYED_TIME_KEY: &str = "LAST_DECAYED_TIME";
+pub const NGRAM_COUNT_KEYS: [&str; 4] = [
+    "UNIGRAM_COUNT",
+    "BIGRAM_COUNT",
+    "TRIGRAM_COUNT",
+    "QUADGRAM_COUNT",
+];
+pub const MAX_NGRAM_COUNT_KEYS: [&str; 4] = [
+    "MAX_UNIGRAM_ENTRY_COUNT",
+    "MAX_BIGRAM_ENTRY_COUNT",
+    "MAX_TRIGRAM_ENTRY_COUNT",
+    "MAX_QUADGRAM_ENTRY_COUNT",
+];
+pub const DEFAULT_MAX_NGRAM_COUNTS: [i32; 4] = [10000, 30000, 30000, 30000];
+pub const EXTENDED_REGION_SIZE_KEY: &str = "EXTENDED_REGION_SIZE";
+pub const HAS_HISTORICAL_INFO_KEY: &str = "HAS_HISTORICAL_INFO";
+pub const LOCALE_KEY: &str = "locale";
+pub const FORGETTING_CURVE_PROBABILITY_VALUES_TABLE_ID_KEY: &str =
+    "FORGETTING_CURVE_PROBABILITY_VALUES_TABLE_ID";
+pub const DEFAULT_FORGETTING_CURVE_PROBABILITY_VALUES_TABLE_ID: i32 = 3;
+
 #[derive(Debug, Clone)]
 pub struct DictHeader {
     pub format_version: i32,
@@ -273,10 +300,34 @@ pub struct DictHeader {
     pub code_point_table: Option<Vec<i32>>,
     pub multiple_word_cost_multiplier: f32,
     pub requires_german_umlaut_processing: bool,
+    pub is_decaying_dict: bool,
+    pub date: i32,
+    pub last_decayed_time: i32,
+    pub ngram_counts: [i32; 4],
+    pub max_ngram_counts: [i32; 4],
+    pub extended_region_size: i32,
+    pub has_historical_info_of_words: bool,
+    pub forgetting_curve_probability_values_table_id: i32,
 }
 
-fn ascii_key(s: &str) -> Vec<i32> {
+pub fn ascii_key(s: &str) -> Vec<i32> {
     s.bytes().map(|b| b as i32).collect()
+}
+
+pub fn int_to_code_points(val: i32) -> Vec<i32> {
+    val.to_string().bytes().map(|b| b as i32).collect()
+}
+
+pub fn set_int_attribute(attrs: &mut BTreeMap<Vec<i32>, Vec<i32>>, key: &str, value: i32) {
+    attrs.insert(ascii_key(key), int_to_code_points(value));
+}
+
+pub fn set_code_point_vector_attribute(
+    attrs: &mut BTreeMap<Vec<i32>, Vec<i32>>,
+    key: &str,
+    value: &[i32],
+) {
+    attrs.insert(ascii_key(key), value.to_vec());
 }
 
 pub fn parse_int_code_points(cps: &[i32], default_value: i32) -> i32 {
@@ -299,6 +350,36 @@ pub fn parse_int_code_points(cps: &[i32], default_value: i32) -> i32 {
     } else {
         val
     }
+}
+
+fn read_int_from_map(attrs: &BTreeMap<Vec<i32>, Vec<i32>>, key: &str, default_value: i32) -> i32 {
+    attrs
+        .get(&ascii_key(key))
+        .map(|v| parse_int_code_points(v, default_value))
+        .unwrap_or(default_value)
+}
+
+fn read_bool_from_map(attrs: &BTreeMap<Vec<i32>, Vec<i32>>, key: &str, default_value: bool) -> bool {
+    let default_int = if default_value { 1 } else { 0 };
+    read_int_from_map(attrs, key, default_int) != 0
+}
+
+fn read_ngram_counts_from_map(attrs: &BTreeMap<Vec<i32>, Vec<i32>>) -> [i32; 4] {
+    let mut counts = [0i32; 4];
+    // Matches AllNgramTypes::ASCENDING = { Unigram, Bigram, Trigram }
+    for i in 0..3 {
+        counts[i] = read_int_from_map(attrs, NGRAM_COUNT_KEYS[i], 0);
+    }
+    counts
+}
+
+fn read_max_ngram_counts_from_map(attrs: &BTreeMap<Vec<i32>, Vec<i32>>) -> [i32; 4] {
+    let mut counts = [0i32; 4];
+    // Matches AllNgramTypes::ASCENDING = { Unigram, Bigram, Trigram }
+    for i in 0..3 {
+        counts[i] = read_int_from_map(attrs, MAX_NGRAM_COUNT_KEYS[i], DEFAULT_MAX_NGRAM_COUNTS[i]);
+    }
+    counts
 }
 
 impl DictHeader {
@@ -333,25 +414,34 @@ impl DictHeader {
         }
 
         let locale = attributes
-            .get(&ascii_key("locale"))
+            .get(&ascii_key(LOCALE_KEY))
             .cloned()
             .unwrap_or_default();
         let code_point_table = attributes.get(&ascii_key("codePointTable")).cloned();
 
-        let demotion_rate = attributes
-            .get(&ascii_key("MULTIPLE_WORDS_DEMOTION_RATE"))
-            .map(|v| parse_int_code_points(v, 100))
-            .unwrap_or(100);
+        let demotion_rate = read_int_from_map(&attributes, MULTIPLE_WORDS_DEMOTION_RATE_KEY, 100);
         let multiple_word_cost_multiplier = if demotion_rate <= 0 {
             MAX_VALUE_FOR_WEIGHTING as f32
         } else {
             100.0_f32 / (demotion_rate as f32)
         };
 
-        let requires_german_umlaut_processing = attributes
-            .get(&ascii_key("REQUIRES_GERMAN_UMLAUT_PROCESSING"))
-            .map(|v| parse_int_code_points(v, 0) != 0)
-            .unwrap_or(false);
+        let requires_german_umlaut_processing =
+            read_bool_from_map(&attributes, REQUIRES_GERMAN_UMLAUT_PROCESSING_KEY, false);
+        let now = TimeKeeper::peek_current_time();
+        let is_decaying_dict = read_bool_from_map(&attributes, IS_DECAYING_DICT_KEY, false);
+        let date = read_int_from_map(&attributes, DATE_KEY, now);
+        let last_decayed_time = read_int_from_map(&attributes, LAST_DECAYED_TIME_KEY, now);
+        let ngram_counts = read_ngram_counts_from_map(&attributes);
+        let max_ngram_counts = read_max_ngram_counts_from_map(&attributes);
+        let extended_region_size = read_int_from_map(&attributes, EXTENDED_REGION_SIZE_KEY, 0);
+        let has_historical_info_of_words =
+            read_bool_from_map(&attributes, HAS_HISTORICAL_INFO_KEY, false);
+        let forgetting_curve_probability_values_table_id = read_int_from_map(
+            &attributes,
+            FORGETTING_CURVE_PROBABILITY_VALUES_TABLE_ID_KEY,
+            DEFAULT_FORGETTING_CURVE_PROBABILITY_VALUES_TABLE_ID,
+        );
 
         Some(Self {
             format_version,
@@ -362,7 +452,160 @@ impl DictHeader {
             code_point_table,
             multiple_word_cost_multiplier,
             requires_german_umlaut_processing,
+            is_decaying_dict,
+            date,
+            last_decayed_time,
+            ngram_counts,
+            max_ngram_counts,
+            extended_region_size,
+            has_historical_info_of_words,
+            forgetting_curve_probability_values_table_id,
         })
+    }
+
+    pub fn new_for_creation(
+        format_version: i32,
+        locale: Vec<i32>,
+        attributes: BTreeMap<Vec<i32>, Vec<i32>>,
+    ) -> Self {
+        let code_point_table = attributes.get(&ascii_key("codePointTable")).cloned();
+        let demotion_rate = read_int_from_map(&attributes, MULTIPLE_WORDS_DEMOTION_RATE_KEY, 100);
+        let multiple_word_cost_multiplier = if demotion_rate <= 0 {
+            MAX_VALUE_FOR_WEIGHTING as f32
+        } else {
+            100.0_f32 / (demotion_rate as f32)
+        };
+        let requires_german_umlaut_processing =
+            read_bool_from_map(&attributes, REQUIRES_GERMAN_UMLAUT_PROCESSING_KEY, false);
+        let now = TimeKeeper::peek_current_time();
+        let is_decaying_dict = read_bool_from_map(&attributes, IS_DECAYING_DICT_KEY, false);
+        let date = read_int_from_map(&attributes, DATE_KEY, now);
+        // Matches HeaderPolicy constructor: mLastDecayedTime reads DATE_KEY
+        let last_decayed_time = read_int_from_map(&attributes, DATE_KEY, now);
+        let ngram_counts = read_ngram_counts_from_map(&attributes);
+        let max_ngram_counts = read_max_ngram_counts_from_map(&attributes);
+        let has_historical_info_of_words =
+            read_bool_from_map(&attributes, HAS_HISTORICAL_INFO_KEY, false);
+        let forgetting_curve_probability_values_table_id = read_int_from_map(
+            &attributes,
+            FORGETTING_CURVE_PROBABILITY_VALUES_TABLE_ID_KEY,
+            DEFAULT_FORGETTING_CURVE_PROBABILITY_VALUES_TABLE_ID,
+        );
+
+        Self {
+            format_version,
+            flags: 0,
+            size: 0,
+            attributes,
+            locale,
+            code_point_table,
+            multiple_word_cost_multiplier,
+            requires_german_umlaut_processing,
+            is_decaying_dict,
+            date,
+            last_decayed_time,
+            ngram_counts,
+            max_ngram_counts,
+            extended_region_size: 0,
+            has_historical_info_of_words,
+            forgetting_curve_probability_values_table_id,
+        }
+    }
+
+    #[inline]
+    pub fn is_valid(&self) -> bool {
+        !self.is_decaying_dict || self.has_historical_info_of_words
+    }
+
+    #[inline]
+    pub fn supports_beginning_of_sentence(&self) -> bool {
+        self.format_version >= FORMAT_VERSION_402
+    }
+
+    #[inline]
+    pub fn should_boost_exact_matches(&self) -> bool {
+        !self.is_decaying_dict
+    }
+
+    pub fn fill_in_header(
+        &self,
+        updates_last_decayed_time: bool,
+        entry_counts: &[i32; 4],
+        extended_region_size: i32,
+        out_attrs: &mut BTreeMap<Vec<i32>, Vec<i32>>,
+    ) {
+        // Matches AllNgramTypes::ASCENDING = { Unigram, Bigram, Trigram }
+        for i in 0..3 {
+            set_int_attribute(out_attrs, NGRAM_COUNT_KEYS[i], entry_counts[i]);
+        }
+        set_int_attribute(out_attrs, EXTENDED_REGION_SIZE_KEY, extended_region_size);
+        let now = TimeKeeper::peek_current_time();
+        set_int_attribute(out_attrs, DATE_KEY, now);
+        set_code_point_vector_attribute(out_attrs, LOCALE_KEY, &self.locale);
+        if updates_last_decayed_time {
+            set_int_attribute(out_attrs, LAST_DECAYED_TIME_KEY, now);
+        }
+    }
+
+    pub fn fill_in_and_write_to_buffer(
+        &self,
+        updates_last_decayed_time: bool,
+        entry_counts: &[i32; 4],
+        extended_region_size: i32,
+    ) -> Option<ExtendableBuffer> {
+        if !matches!(
+            self.format_version,
+            FORMAT_VERSION_4_ONLY_FOR_TESTING | FORMAT_VERSION_402 | FORMAT_VERSION_403
+        ) {
+            return None;
+        }
+        let mut attrs_to_write = self.attributes.clone();
+        self.fill_in_header(
+            updates_last_decayed_time,
+            entry_counts,
+            extended_region_size,
+            &mut attrs_to_write,
+        );
+
+        let mut buf = ExtendableBuffer::new(DEFAULT_MAX_ADDITIONAL_BUFFER_SIZE);
+        let mut pos = 0usize;
+        if !buf.write_uint_and_advance(MAGIC_NUMBER, HEADER_MAGIC_NUMBER_SIZE, &mut pos) {
+            return None;
+        }
+        if !buf.write_uint_and_advance(
+            self.format_version as u32,
+            HEADER_DICTIONARY_VERSION_SIZE,
+            &mut pos,
+        ) {
+            return None;
+        }
+        if !buf.write_uint_and_advance(self.flags as u32, HEADER_FLAG_SIZE, &mut pos) {
+            return None;
+        }
+        let mut header_size_field_pos = pos;
+        if !buf.write_uint_and_advance(0, HEADER_SIZE_FIELD_SIZE, &mut pos) {
+            return None;
+        }
+        for (k, v) in &attrs_to_write {
+            if k.is_empty() || v.is_empty() {
+                continue;
+            }
+            if !buf.write_code_points_and_advance(k, true, &mut pos) {
+                return None;
+            }
+            if !buf.write_code_points_and_advance(v, true, &mut pos) {
+                return None;
+            }
+        }
+        let final_size = u32::try_from(pos).ok()?;
+        if !buf.write_uint_and_advance(
+            final_size,
+            HEADER_SIZE_FIELD_SIZE,
+            &mut header_size_field_pos,
+        ) {
+            return None;
+        }
+        Some(buf)
     }
 
     pub fn get_attribute_ascii(&self, key: &str) -> Option<String> {
@@ -375,10 +618,7 @@ impl DictHeader {
     }
 
     pub fn get_int_attribute(&self, key: &str, default_value: i32) -> i32 {
-        self.attributes
-            .get(&ascii_key(key))
-            .map(|v| parse_int_code_points(v, default_value))
-            .unwrap_or(default_value)
+        read_int_from_map(&self.attributes, key, default_value)
     }
 }
 
