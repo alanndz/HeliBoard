@@ -3905,27 +3905,27 @@ fn c_str_to_string(ptr: *const std::os::raw::c_char) -> Option<String> {
     cstr.to_str().ok().map(|s| s.to_string())
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_time_set_current_time() {
     TimeKeeper::set_current_time();
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_time_peek_current_time() -> i32 {
     TimeKeeper::peek_current_time()
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_time_start_test_mode(current_time: i32) {
     TimeKeeper::start_test_mode_with_force_current_time(current_time);
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_time_stop_test_mode() {
     TimeKeeper::stop_test_mode();
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_ver4_create_empty_dict_file(
     dir_path: *const std::os::raw::c_char,
     format_version: i32,
@@ -3950,7 +3950,7 @@ pub extern "C" fn bb_ver4_create_empty_dict_file(
     Ver4DictPolicy::create_empty_dict_file(Path::new(&path_str), format_version, locale_cps, attrs)
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_ver4_open(
     dir_path: *const std::os::raw::c_char,
     is_updatable: bool,
@@ -3964,7 +3964,7 @@ pub extern "C" fn bb_ver4_open(
     }
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_ver4_close(dict: *mut Ver4DictPolicy) {
     if !dict.is_null() {
         unsafe {
@@ -3973,7 +3973,7 @@ pub extern "C" fn bb_ver4_close(dict: *mut Ver4DictPolicy) {
     }
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_ver4_add_unigram(
     dict: *mut Ver4DictPolicy,
     word: *const i32,
@@ -4021,7 +4021,7 @@ pub extern "C" fn bb_ver4_add_unigram(
     policy.add_unigram_entry(word_slice, &prop)
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_ver4_remove_unigram(
     dict: *mut Ver4DictPolicy,
     word: *const i32,
@@ -4035,7 +4035,7 @@ pub extern "C" fn bb_ver4_remove_unigram(
     policy.remove_unigram_entry(slice)
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_ver4_add_bigram(
     dict: *mut Ver4DictPolicy,
     prev_word: *const i32,
@@ -4070,7 +4070,7 @@ pub extern "C" fn bb_ver4_add_bigram(
     policy.add_ngram_entry(&prop)
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_ver4_remove_bigram(
     dict: *mut Ver4DictPolicy,
     prev_word: *const i32,
@@ -4092,7 +4092,7 @@ pub extern "C" fn bb_ver4_remove_bigram(
     policy.remove_ngram_entry(&NgramContext::single(prev_slice, prev_is_bos), word_slice)
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_ver4_get_probability(
     dict: *const Ver4DictPolicy,
     word: *const i32,
@@ -4106,7 +4106,7 @@ pub extern "C" fn bb_ver4_get_probability(
     policy.get_probability(slice)
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_ver4_get_bigram_probability(
     dict: *const Ver4DictPolicy,
     prev_word: *const i32,
@@ -4128,7 +4128,7 @@ pub extern "C" fn bb_ver4_get_bigram_probability(
     policy.get_ngram_probability(&NgramContext::single(prev_slice, prev_is_bos), word_slice)
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_ver4_flush(
     dict: *mut Ver4DictPolicy,
     dir_path: *const std::os::raw::c_char,
@@ -4143,7 +4143,7 @@ pub extern "C" fn bb_ver4_flush(
     policy.flush(Path::new(&path_str))
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_ver4_flush_with_gc(
     dict: *mut Ver4DictPolicy,
     dir_path: *const std::os::raw::c_char,
@@ -4158,7 +4158,7 @@ pub extern "C" fn bb_ver4_flush_with_gc(
     policy.flush_with_gc(Path::new(&path_str))
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_ver4_needs_to_run_gc(
     dict: *const Ver4DictPolicy,
     minds_block_by_gc: bool,
@@ -4170,7 +4170,7 @@ pub extern "C" fn bb_ver4_needs_to_run_gc(
     policy.needs_to_run_gc(minds_block_by_gc)
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_ver4_is_corrupted(dict: *const Ver4DictPolicy) -> bool {
     if dict.is_null() {
         return false;

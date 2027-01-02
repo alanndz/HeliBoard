@@ -115,7 +115,7 @@ unsafe fn slice_from_raw_i32<'a>(ptr: *const i32, len: i32) -> Option<&'a [i32]>
     Some(core::slice::from_raw_parts(ptr, len as usize))
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_edit_distance_damerau_levenshtein_f32(
     before: *const i32,
     before_len: i32,
@@ -133,7 +133,7 @@ pub extern "C" fn bb_edit_distance_damerau_levenshtein_f32(
     damerau_levenshtein_distance(s0, s1)
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_autocorrection_edit_distance(
     before: *const i32,
     before_len: i32,
@@ -143,7 +143,7 @@ pub extern "C" fn bb_autocorrection_edit_distance(
     bb_edit_distance_damerau_levenshtein_f32(before, before_len, after, after_len) as i32
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_autocorrection_calc_normalized_score(
     before: *const i32,
     before_len: i32,

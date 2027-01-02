@@ -1,0 +1,14 @@
+[package]
+name = "jni_latinime"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-only"
+description = "Pure-Rust JNI bridge producing libjni_latinime.so for BiancaBoard"
+
+[lib]
+name = "jni_latinime"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+biancaboard_core = { path = "../biancaboard-core" }
+jni = { version = "0.21", default-features = false }

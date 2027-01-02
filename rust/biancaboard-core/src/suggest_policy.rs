@@ -852,7 +852,7 @@ unsafe fn slice_i32<'a>(ptr: *const i32, len: i32) -> Option<&'a [i32]> {
     }
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_digraph_has_for_code_point(
     requires_german_umlaut: bool,
     composite_glyph_cp: i32,
@@ -860,7 +860,7 @@ pub extern "C" fn bb_digraph_has_for_code_point(
     has_digraph_for_code_point(requires_german_umlaut, composite_glyph_cp)
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_digraph_get_code_point_for_index(
     composite_glyph_cp: i32,
     digraph_index: i32,
@@ -868,42 +868,42 @@ pub extern "C" fn bb_digraph_get_code_point_for_index(
     get_digraph_code_point_for_index(composite_glyph_cp, digraph_index)
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_error_is_exact_match(contained: u32) -> bool {
     is_exact_match(contained)
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_error_is_perfect_match(contained: u32) -> bool {
     is_perfect_match(contained)
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_error_is_exact_match_with_intentional_omission(contained: u32) -> bool {
     is_exact_match_with_intentional_omission(contained)
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_error_is_missing_explicit_accent(err: u32) -> bool {
     is_missing_explicit_accent(err)
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_error_is_edit_correction(err: u32) -> bool {
     is_edit_correction_error(err)
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_error_is_proximity_correction(err: u32) -> bool {
     is_proximity_correction_error(err)
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_error_is_completion(err: u32) -> bool {
     is_completion_error(err)
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_typing_scoring_calculate_final_score(
     compound_distance: f32,
     input_size: i32,
@@ -922,14 +922,14 @@ pub extern "C" fn bb_typing_scoring_calculate_final_score(
     )
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_typing_traversal_allows_error_corrections(
     normalized_spatial_distance: f32,
 ) -> bool {
     typing_allows_error_corrections(normalized_spatial_distance)
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_typing_traversal_is_omission(
     allows_error_corrections: bool,
     child_can_be_intentional_omission: bool,
@@ -948,7 +948,7 @@ pub extern "C" fn bb_typing_traversal_is_omission(
     )
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_typing_traversal_is_space_substitution_terminal(
     weight_for_locale: f32,
     can_do_look_ahead: bool,
@@ -963,7 +963,7 @@ pub extern "C" fn bb_typing_traversal_is_space_substitution_terminal(
     )
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_typing_traversal_is_space_omission_terminal(
     weight_for_locale: f32,
     is_completion: bool,
@@ -984,7 +984,7 @@ pub extern "C" fn bb_typing_traversal_is_space_omission_terminal(
     )
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_typing_traversal_get_max_cache_size(
     input_size: i32,
     weight_for_locale: f32,
@@ -992,7 +992,7 @@ pub extern "C" fn bb_typing_traversal_get_max_cache_size(
     typing_get_max_cache_size(input_size, weight_for_locale)
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_typing_traversal_is_good_to_traverse_next_word(
     node_cp_count: i32,
     is_first_char_uppercase: bool,
@@ -1001,12 +1001,12 @@ pub extern "C" fn bb_typing_traversal_is_good_to_traverse_next_word(
     typing_is_good_to_traverse_next_word(node_cp_count, is_first_char_uppercase, probability)
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_weighting_forward_input_count(correction_type: i32) -> i32 {
     weighting_forward_input_count(correction_type)
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_typing_weighting_terminal_spatial_cost(
     has_multiple_words: bool,
     proximity_correction_count: i32,
@@ -1019,7 +1019,7 @@ pub extern "C" fn bb_typing_weighting_terminal_spatial_cost(
     )
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_typing_weighting_omission_cost(
     is_zero_cost_omission: bool,
     is_intentional_omission: bool,
@@ -1034,7 +1034,7 @@ pub extern "C" fn bb_typing_weighting_omission_cost(
     )
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 #[allow(clippy::too_many_arguments)]
 pub extern "C" fn bb_typing_weighting_matched_cost(
     is_touch_position_correction_enabled: bool,
@@ -1058,12 +1058,12 @@ pub extern "C" fn bb_typing_weighting_matched_cost(
     )
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_typing_weighting_transposition_cost(distance1: f32, distance2: f32) -> f32 {
     typing_transposition_cost(distance1, distance2)
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_typing_weighting_insertion_cost(
     same_code_point: bool,
     exists_adjacent_proximity_chars: bool,
@@ -1078,12 +1078,12 @@ pub extern "C" fn bb_typing_weighting_insertion_cost(
     )
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_typing_weighting_space_omission_cost(multi_word_cost_multiplier: f32) -> f32 {
     typing_space_omission_cost(multi_word_cost_multiplier)
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_typing_weighting_space_substitution_cost(
     distance_to_space_key: f32,
     multi_word_cost_multiplier: f32,
@@ -1091,19 +1091,19 @@ pub extern "C" fn bb_typing_weighting_space_substitution_cost(
     typing_space_substitution_cost(distance_to_space_key, multi_word_cost_multiplier)
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_typing_weighting_completion_cost(input_index: i32, input_size: i32) -> f32 {
     typing_completion_cost(input_index, input_size)
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_typing_weighting_terminal_language_cost(
     dic_node_language_improbability: f32,
 ) -> f32 {
     typing_terminal_language_cost(dic_node_language_improbability)
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_typing_weighting_terminal_insertion_cost(
     input_index: i32,
     input_size: i32,
@@ -1111,7 +1111,7 @@ pub extern "C" fn bb_typing_weighting_terminal_insertion_cost(
     typing_terminal_insertion_cost(input_index, input_size)
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_typing_weighting_error_type(
     correction_type: i32,
     is_proximity: bool,
@@ -1132,7 +1132,7 @@ pub extern "C" fn bb_typing_weighting_error_type(
     )
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_dic_node_bigram_improbability(
     has_multiple_words: bool,
     is_valid_multi_word: bool,
@@ -1149,7 +1149,7 @@ pub extern "C" fn bb_dic_node_bigram_improbability(
     )
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 #[allow(clippy::too_many_arguments)]
 pub extern "C" fn bb_dic_node_compare(
     left_errors: u32,
@@ -1173,7 +1173,7 @@ pub extern "C" fn bb_dic_node_compare(
     )
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_output_should_block_word(
     block_offensive_words: bool,
     is_possibly_offensive: bool,
@@ -1188,7 +1188,7 @@ pub extern "C" fn bb_output_should_block_word(
     )
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_output_compute_first_word_confidence(
     space_count: i32,
     total_length: i32,
@@ -1197,7 +1197,7 @@ pub extern "C" fn bb_output_compute_first_word_confidence(
     compute_first_word_confidence(space_count, total_length, distance)
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_output_type_flags(
     is_possibly_offensive: bool,
     contained_error_types: u32,
@@ -1210,7 +1210,7 @@ pub extern "C" fn bb_output_type_flags(
     )
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_output_shortcut_score_and_kind(
     final_score: i32,
     is_whitelist: bool,
@@ -1224,12 +1224,12 @@ pub extern "C" fn bb_output_shortcut_score_and_kind(
     score
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_suggestion_results_create(max_count: i32) -> *mut BbSuggestionResults {
     Box::into_raw(Box::new(BbSuggestionResults::new(max_count)))
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_suggestion_results_destroy(ptr: *mut BbSuggestionResults) {
     if !ptr.is_null() {
         unsafe {
@@ -1238,7 +1238,7 @@ pub extern "C" fn bb_suggestion_results_destroy(ptr: *mut BbSuggestionResults) {
     }
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_suggestion_results_add(
     ptr: *mut BbSuggestionResults,
     code_points: *const i32,
@@ -1263,7 +1263,7 @@ pub extern "C" fn bb_suggestion_results_add(
     );
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_suggestion_results_add_prediction(
     ptr: *mut BbSuggestionResults,
     code_points: *const i32,
@@ -1279,28 +1279,28 @@ pub extern "C" fn bb_suggestion_results_add_prediction(
     res.add_prediction(cps, probability);
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_suggestion_results_count(ptr: *const BbSuggestionResults) -> i32 {
     unsafe { ptr.as_ref() }
         .map(|r| r.len() as i32)
         .unwrap_or(0)
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_suggestion_results_set_weight(ptr: *mut BbSuggestionResults, weight: f32) {
     if let Some(res) = unsafe { ptr.as_mut() } {
         res.set_weight(weight);
     }
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_suggestion_results_get_weight(ptr: *const BbSuggestionResults) -> f32 {
     unsafe { ptr.as_ref() }
         .map(|r| r.get_weight())
         .unwrap_or(NOT_A_WEIGHT_OF_LANG_MODEL_VS_SPATIAL_MODEL)
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 #[allow(clippy::too_many_arguments)]
 pub extern "C" fn bb_suggestion_results_pop(
     ptr: *mut BbSuggestionResults,
@@ -1342,7 +1342,7 @@ pub extern "C" fn bb_suggestion_results_pop(
     true
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_suggestion_results_get_sorted_scores(
     ptr: *const BbSuggestionResults,
     out_scores: *mut i32,

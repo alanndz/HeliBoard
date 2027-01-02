@@ -9,8 +9,9 @@
 -keep class helium314.keyboard.latin.NgramContext
 -keep class helium314.keyboard.latin.makedict.ProbabilityInfo
 
-# Keep Rust JNI bridge class and methods for libbiancaboard_core.so
+# Keep Rust JNI bridge classes and fields for libbiancaboard_core.so and libjni_latinime.so
 -keep class helium314.keyboard.latin.utils.ClipboardPrivacyNative { *; }
+-keep class com.android.inputmethod.latin.utils.WordInputEventForPersonalization { *; }
 
 # after upgrading to gradle 8, stack traces contain "unknown source"
 -keepattributes SourceFile,LineNumberTable

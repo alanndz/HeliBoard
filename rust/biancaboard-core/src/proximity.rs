@@ -1862,7 +1862,7 @@ unsafe fn opt_slice_f32<'a>(ptr: *const f32, len: i32) -> Option<&'a [f32]> {
     }
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 #[allow(clippy::too_many_arguments)]
 pub extern "C" fn bb_proximity_info_create(
     keyboard_width: i32,
@@ -1906,7 +1906,7 @@ pub extern "C" fn bb_proximity_info_create(
     Box::into_raw(Box::new(info))
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_proximity_info_destroy(ptr: *mut BbProximityInfo) {
     if !ptr.is_null() {
         unsafe {
@@ -1915,7 +1915,7 @@ pub extern "C" fn bb_proximity_info_destroy(ptr: *mut BbProximityInfo) {
     }
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_proximity_info_has_space_proximity(
     ptr: *const BbProximityInfo,
     x: i32,
@@ -1927,7 +1927,7 @@ pub extern "C" fn bb_proximity_info_has_space_proximity(
     }
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_proximity_info_get_normalized_sq_dist_g(
     ptr: *const BbProximityInfo,
     key_id: i32,
@@ -1946,7 +1946,7 @@ pub extern "C" fn bb_proximity_info_get_normalized_sq_dist_g(
     }
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_proximity_info_get_code_point_of(
     ptr: *const BbProximityInfo,
     key_index: i32,
@@ -1957,7 +1957,7 @@ pub extern "C" fn bb_proximity_info_get_code_point_of(
     }
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_proximity_info_get_original_code_point_of(
     ptr: *const BbProximityInfo,
     key_index: i32,
@@ -1968,7 +1968,7 @@ pub extern "C" fn bb_proximity_info_get_original_code_point_of(
     }
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_proximity_info_has_sweet_spot_data(
     ptr: *const BbProximityInfo,
     key_index: i32,
@@ -1979,7 +1979,7 @@ pub extern "C" fn bb_proximity_info_has_sweet_spot_data(
     }
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_proximity_info_get_sweet_spot_radii_at(
     ptr: *const BbProximityInfo,
     key_index: i32,
@@ -1990,7 +1990,7 @@ pub extern "C" fn bb_proximity_info_get_sweet_spot_radii_at(
     }
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_proximity_info_get_sweet_spot_center_x_at(
     ptr: *const BbProximityInfo,
     key_index: i32,
@@ -2001,7 +2001,7 @@ pub extern "C" fn bb_proximity_info_get_sweet_spot_center_x_at(
     }
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_proximity_info_get_sweet_spot_center_y_at(
     ptr: *const BbProximityInfo,
     key_index: i32,
@@ -2012,7 +2012,7 @@ pub extern "C" fn bb_proximity_info_get_sweet_spot_center_y_at(
     }
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_proximity_info_get_key_center_x_g(
     ptr: *const BbProximityInfo,
     key_id: i32,
@@ -2025,7 +2025,7 @@ pub extern "C" fn bb_proximity_info_get_key_center_x_g(
     }
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_proximity_info_get_key_center_y_g(
     ptr: *const BbProximityInfo,
     key_id: i32,
@@ -2038,7 +2038,7 @@ pub extern "C" fn bb_proximity_info_get_key_center_y_g(
     }
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_proximity_info_get_key_key_distance_g(
     ptr: *const BbProximityInfo,
     key_id0: i32,
@@ -2050,7 +2050,7 @@ pub extern "C" fn bb_proximity_info_get_key_key_distance_g(
     }
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_proximity_info_get_key_index_of(
     ptr: *const BbProximityInfo,
     code_point: i32,
@@ -2061,7 +2061,7 @@ pub extern "C" fn bb_proximity_info_get_key_index_of(
     }
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 #[allow(clippy::too_many_arguments)]
 pub extern "C" fn bb_proximity_info_initialize_proximities(
     ptr: *const BbProximityInfo,
@@ -2096,12 +2096,12 @@ pub extern "C" fn bb_proximity_info_initialize_proximities(
 
 // ---------- Panic-free C ABI FFI for BbProximityInfoState ----------
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_proximity_state_create() -> *mut BbProximityInfoState {
     Box::into_raw(Box::new(BbProximityInfoState::new()))
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_proximity_state_destroy(ptr: *mut BbProximityInfoState) {
     if !ptr.is_null() {
         unsafe {
@@ -2110,7 +2110,7 @@ pub extern "C" fn bb_proximity_state_destroy(ptr: *mut BbProximityInfoState) {
     }
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 #[allow(clippy::too_many_arguments)]
 pub extern "C" fn bb_proximity_state_init_input_params(
     state_ptr: *mut BbProximityInfoState,
@@ -2153,7 +2153,7 @@ pub extern "C" fn bb_proximity_state_init_input_params(
     );
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_proximity_state_get_primary_code_point_at(
     ptr: *const BbProximityInfoState,
     index: i32,
@@ -2164,7 +2164,7 @@ pub extern "C" fn bb_proximity_state_get_primary_code_point_at(
     }
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_proximity_state_get_primary_original_code_point_at(
     state_ptr: *const BbProximityInfoState,
     info_ptr: *const BbProximityInfo,
@@ -2182,7 +2182,7 @@ pub extern "C" fn bb_proximity_state_get_primary_original_code_point_at(
     info.get_original_code_point_of(key_idx)
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_proximity_state_same_as_typed(
     ptr: *const BbProximityInfoState,
     word: *const i32,
@@ -2197,7 +2197,7 @@ pub extern "C" fn bb_proximity_state_same_as_typed(
     s.same_as_typed(w)
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_proximity_state_exists_code_point_in_proximity_at(
     ptr: *const BbProximityInfoState,
     index: i32,
@@ -2209,7 +2209,7 @@ pub extern "C" fn bb_proximity_state_exists_code_point_in_proximity_at(
     }
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_proximity_state_exists_adjacent_proximity_chars(
     ptr: *const BbProximityInfoState,
     index: i32,
@@ -2220,7 +2220,7 @@ pub extern "C" fn bb_proximity_state_exists_adjacent_proximity_chars(
     }
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_proximity_state_touch_position_correction_enabled(
     ptr: *const BbProximityInfoState,
 ) -> bool {
@@ -2229,14 +2229,14 @@ pub extern "C" fn bb_proximity_state_touch_position_correction_enabled(
         .unwrap_or(false)
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_proximity_state_size(ptr: *const BbProximityInfoState) -> i32 {
     unsafe { ptr.as_ref() }
         .map(|s| s.sampled_input_size as i32)
         .unwrap_or(0)
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_proximity_state_get_input_x(
     ptr: *const BbProximityInfoState,
     index: i32,
@@ -2252,7 +2252,7 @@ pub extern "C" fn bb_proximity_state_get_input_x(
         .unwrap_or(NOT_A_COORDINATE)
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_proximity_state_get_input_y(
     ptr: *const BbProximityInfoState,
     index: i32,
@@ -2268,7 +2268,7 @@ pub extern "C" fn bb_proximity_state_get_input_y(
         .unwrap_or(NOT_A_COORDINATE)
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_proximity_state_get_input_index_of_sampled_point(
     ptr: *const BbProximityInfoState,
     sampled_index: i32,
@@ -2284,7 +2284,7 @@ pub extern "C" fn bb_proximity_state_get_input_index_of_sampled_point(
         .unwrap_or(0)
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_proximity_state_has_space_proximity(
     state_ptr: *const BbProximityInfoState,
     info_ptr: *const BbProximityInfo,
@@ -2304,7 +2304,7 @@ pub extern "C" fn bb_proximity_state_has_space_proximity(
     info.has_space_proximity(x, y)
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_proximity_state_get_length_cache(
     ptr: *const BbProximityInfoState,
     index: i32,
@@ -2320,7 +2320,7 @@ pub extern "C" fn bb_proximity_state_get_length_cache(
         .unwrap_or(0)
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_proximity_state_is_continuous_suggestion_possible(
     ptr: *const BbProximityInfoState,
 ) -> bool {
@@ -2329,7 +2329,7 @@ pub extern "C" fn bb_proximity_state_is_continuous_suggestion_possible(
         .unwrap_or(false)
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_proximity_state_get_point_to_key_by_id_length(
     state_ptr: *const BbProximityInfoState,
     info_ptr: *const BbProximityInfo,
@@ -2343,7 +2343,7 @@ pub extern "C" fn bb_proximity_state_get_point_to_key_by_id_length(
     s.get_point_to_key_by_id_length(info.key_count, input_index, key_id)
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_proximity_state_get_point_to_key_length(
     state_ptr: *const BbProximityInfoState,
     info_ptr: *const BbProximityInfo,
@@ -2357,7 +2357,7 @@ pub extern "C" fn bb_proximity_state_get_point_to_key_length(
     s.get_point_to_key_length(info, input_index, code_point)
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_proximity_state_get_proximity_type(
     ptr: *const BbProximityInfoState,
     index: i32,
@@ -2375,7 +2375,7 @@ pub extern "C" fn bb_proximity_state_get_proximity_type(
     ptype
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_proximity_state_get_proximity_type_g(
     ptr: *const BbProximityInfoState,
     index: i32,
@@ -2387,7 +2387,7 @@ pub extern "C" fn bb_proximity_state_get_proximity_type_g(
     }
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_proximity_state_get_speed_rate(
     ptr: *const BbProximityInfoState,
     index: i32,
@@ -2403,7 +2403,7 @@ pub extern "C" fn bb_proximity_state_get_speed_rate(
         .unwrap_or(1.0_f32)
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_proximity_state_get_beeline_speed_percentile(
     ptr: *const BbProximityInfoState,
     id: i32,
@@ -2419,7 +2419,7 @@ pub extern "C" fn bb_proximity_state_get_beeline_speed_percentile(
         .unwrap_or(MAX_PERCENTILE)
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_proximity_state_get_double_letter_level(
     ptr: *const BbProximityInfoState,
     id: i32,
@@ -2434,7 +2434,7 @@ pub extern "C" fn bb_proximity_state_get_double_letter_level(
     }
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_proximity_state_get_direction_at(
     ptr: *const BbProximityInfoState,
     index: i32,
@@ -2450,7 +2450,7 @@ pub extern "C" fn bb_proximity_state_get_direction_at(
         .unwrap_or(0.0_f32)
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_proximity_state_get_direction_between(
     ptr: *const BbProximityInfoState,
     index0: i32,
@@ -2462,7 +2462,7 @@ pub extern "C" fn bb_proximity_state_get_direction_between(
     }
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_proximity_state_get_most_probable_string(
     ptr: *const BbProximityInfoState,
     code_point_buf: *mut i32,
@@ -2479,7 +2479,7 @@ pub extern "C" fn bb_proximity_state_get_most_probable_string(
     s.most_probable_string_probability
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_proximity_state_get_probability(
     ptr: *const BbProximityInfoState,
     index: i32,
@@ -2491,7 +2491,7 @@ pub extern "C" fn bb_proximity_state_get_probability(
     }
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_proximity_state_is_key_in_search_keys_after_index(
     ptr: *const BbProximityInfoState,
     index: i32,

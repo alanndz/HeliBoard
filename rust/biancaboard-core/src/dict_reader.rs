@@ -1134,7 +1134,7 @@ pub fn v2_get_code_points_and_probability(
 
 // ---------- Panic-free C ABI FFI ----------
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_header_get_size(dict_buf: *const u8) -> i32 {
     if dict_buf.is_null() {
         return 0;
@@ -1147,7 +1147,7 @@ pub extern "C" fn bb_header_get_size(dict_buf: *const u8) -> i32 {
     .unwrap_or(0) as i32
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_header_get_flags(dict_buf: *const u8) -> u16 {
     if dict_buf.is_null() {
         return 0;
@@ -1156,7 +1156,7 @@ pub extern "C" fn bb_header_get_flags(dict_buf: *const u8) -> u16 {
     read_uint16(slice, HEADER_MAGIC_NUMBER_SIZE + HEADER_DICTIONARY_VERSION_SIZE).unwrap_or(0)
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_header_parse_int_code_points(
     code_points: *const i32,
     len: i32,
@@ -1169,7 +1169,7 @@ pub extern "C" fn bb_header_parse_int_code_points(
     parse_int_code_points(slice, default_value)
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_pt_get_node_array_size_and_advance(
     buffer: *const u8,
     pos: *mut i32,
@@ -1197,7 +1197,7 @@ pub extern "C" fn bb_pt_get_node_array_size_and_advance(
     }
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_pt_read_children_pos_and_advance(
     buffer: *const u8,
     flags: u8,
@@ -1229,12 +1229,12 @@ pub extern "C" fn bb_pt_read_children_pos_and_advance(
     p.saturating_add(offset)
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_dyn_pt_get_parent_pos(parent_offset: i32, pt_node_pos: i32) -> i32 {
     read_v4_parent_pt_node_pos(parent_offset, pt_node_pos)
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_dyn_pt_read_children_pos_and_advance(
     buffer: *const u8,
     pos: *mut i32,
@@ -1259,7 +1259,7 @@ pub extern "C" fn bb_dyn_pt_read_children_pos_and_advance(
     }
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_bigram_get_entry_and_advance(
     buffer: *const u8,
     buf_len: usize,
@@ -1291,7 +1291,7 @@ pub extern "C" fn bb_bigram_get_entry_and_advance(
     true
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_bigram_skip_all(buffer: *const u8, buf_len: usize, pos: *mut i32) -> bool {
     if buffer.is_null() || pos.is_null() {
         return false;
@@ -1312,7 +1312,7 @@ pub extern "C" fn bb_bigram_skip_all(buffer: *const u8, buf_len: usize, pos: *mu
     }
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 #[allow(clippy::too_many_arguments)]
 pub extern "C" fn bb_v2_read_pt_node_info(
     body: *const u8,
@@ -1369,7 +1369,7 @@ pub extern "C" fn bb_v2_read_pt_node_info(
     true
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_v2_dict_get_word_id(
     body: *const u8,
     body_len: usize,
@@ -1392,7 +1392,7 @@ pub extern "C" fn bb_v2_dict_get_word_id(
     v2_get_word_id(slice, cpt, word_slice, force_lower_case)
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_v2_dict_get_code_points_and_prob(
     body: *const u8,
     body_len: usize,

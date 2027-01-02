@@ -11,7 +11,6 @@ on:
   pull_request:
     paths:
       - 'app/src/main/java**'
-      - 'app/src/main/jni/**'
       - 'app/src/test/**'
       - 'rust/**'
   workflow_dispatch:
@@ -31,15 +30,16 @@ jobs:
       - name: Cache Rust dependencies
         uses: Swatinem/rust-cache@v2
         with:
-          workspaces: rust/biancaboard-core -> target
+          workspaces: rust -> target
 
-      - name: Run Rust unit tests
-        run: cargo test --manifest-path rust/biancaboard-core/Cargo.toml
+      - name: Run Rust workspace unit tests
+        run: cargo test --manifest-path rust/Cargo.toml --workspace
 
-      - name: Build Rust staticlib and run host C++/Rust FFI parity tests
+      - name: Verify zero-C++ tree, panic-free Rust, and complete JNI surface
         run: |
-          cargo build --release --manifest-path rust/biancaboard-core/Cargo.toml
-          python3 rust/host_ffi_tests/run_tests.py
+          test ! -d app/src/main/jni
+          python3 -c 'import pathlib,re; fs=sorted(pathlib.Path("rust").rglob("src/**/*.rs")); assert fs; bad=[f"{p}:{m.group(0)}" for p in fs for m in re.finditer(r"\.(unwrap|expect)\s*\(",p.read_text().split("#[cfg(test)]")[0])]; assert not bad, bad'
+          python3 -c 'import pathlib,re; j="\n".join(p.read_text() for p in pathlib.Path("app/src/main/java/com/android/inputmethod").rglob("*.java")); req=set(re.findall(r"\bnative\s+\S+\s+(\w+)\s*\(",j))|{"JNI_OnLoad","Java_helium314_keyboard_latin_utils_ClipboardPrivacyNative_nativeIsSensitiveText"}; r="\n".join(p.read_text() for p in pathlib.Path("rust").rglob("src/**/*.rs")); miss=sorted(s for s in req if s not in r); assert len(req)>=33 and not miss, (len(req),miss)'
 
       - name: Set up JDK
         uses: actions/setup-java@v4

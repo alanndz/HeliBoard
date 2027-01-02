@@ -293,7 +293,7 @@ pub fn needs_to_decay(
 
 // ---------- Panic-free C ABI FFI ----------
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_forgetting_curve_create_updated_historical_info(
     original: BbHistoricalInfo,
     new_probability: i32,
@@ -302,7 +302,7 @@ pub extern "C" fn bb_forgetting_curve_create_updated_historical_info(
     create_updated_historical_info(original, new_probability, new_info)
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_forgetting_curve_create_historical_info_to_save(
     original: BbHistoricalInfo,
     current_time: i32,
@@ -310,7 +310,7 @@ pub extern "C" fn bb_forgetting_curve_create_historical_info_to_save(
     create_historical_info_to_save(original, current_time)
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_forgetting_curve_decode_probability(
     info: BbHistoricalInfo,
     table_id: i32,
@@ -319,7 +319,7 @@ pub extern "C" fn bb_forgetting_curve_decode_probability(
     decode_probability(info, table_id, current_time)
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_forgetting_curve_needs_to_keep(
     info: BbHistoricalInfo,
     current_time: i32,
@@ -327,7 +327,7 @@ pub extern "C" fn bb_forgetting_curve_needs_to_keep(
     needs_to_keep(info, current_time)
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_forgetting_curve_needs_to_decay(
     minds_block_by_decay: bool,
     entry_counts: *const i32,
@@ -347,17 +347,17 @@ pub extern "C" fn bb_forgetting_curve_needs_to_decay(
     needs_to_decay(minds_block_by_decay, &ec, &mc, last_decayed_time, current_time)
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_forgetting_curve_probability_bias_for_ngram(n: i32) -> i32 {
     get_probability_bias_for_ngram(n)
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_forgetting_curve_entry_count_hard_limit(max_entry_count: i32) -> i32 {
     get_entry_count_hard_limit(max_entry_count)
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_forgetting_curve_table_probability(
     table_id: i32,
     level: i32,

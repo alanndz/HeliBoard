@@ -227,27 +227,27 @@ pub fn get_additional_proximity_chars(locale: &[i32], c: i32) -> &'static [i32] 
 
 // ---------- Panic-free C ABI FFI ----------
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_geom_get_angle(x1: i32, y1: i32, x2: i32, y2: i32) -> f32 {
     get_angle(x1, y1, x2, y2)
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_geom_get_angle_diff(a1: f32, a2: f32) -> f32 {
     get_angle_diff(a1, a2)
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_geom_get_distance_int(x1: i32, y1: i32, x2: i32, y2: i32) -> i32 {
     get_distance_int(x1, y1, x2, y2)
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_geom_squared_distance_float(x1: f32, y1: f32, x2: f32, y2: f32) -> f32 {
     get_squared_distance_float(x1, y1, x2, y2)
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_geom_point_to_line_seg_squared_distance_float(
     x: f32,
     y: f32,
@@ -260,12 +260,12 @@ pub extern "C" fn bb_geom_point_to_line_seg_squared_distance_float(
     point_to_line_seg_squared_distance_float(x, y, x1, y1, x2, y2, extend)
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_normal_dist_1d_pdf(u: f32, sigma: f32, x: f32) -> f32 {
     NormalDistribution::new(u, sigma).probability_density(x)
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_normal_dist_2d_pdf(
     u_x: f32,
     sigma_x: f32,
@@ -278,7 +278,7 @@ pub extern "C" fn bb_normal_dist_2d_pdf(
     NormalDistribution2D::new(u_x, sigma_x, u_y, sigma_y, theta).probability_density(x, y)
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_touch_sweet_spot_factor(
     is_touch_position_correction_enabled: bool,
     normalized_squared_distance: f32,
@@ -286,7 +286,7 @@ pub extern "C" fn bb_touch_sweet_spot_factor(
     get_sweet_spot_factor(is_touch_position_correction_enabled, normalized_squared_distance)
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_additional_proximity_chars_size(
     locale: *const i32,
     locale_len: i32,
@@ -299,7 +299,7 @@ pub extern "C" fn bb_additional_proximity_chars_size(
     get_additional_proximity_chars(slice, c).len() as i32
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_additional_proximity_chars_ptr(
     locale: *const i32,
     locale_len: i32,

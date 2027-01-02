@@ -1583,7 +1583,7 @@ impl TerminalPositionLookupTable {
 
 // ---------- Panic-free C ABI FFI ----------
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_byte_read_uint(
     buffer: *const u8,
     size: i32,
@@ -1596,7 +1596,7 @@ pub extern "C" fn bb_byte_read_uint(
     read_uint(slice, size as usize, 0).unwrap_or(0)
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_byte_read_sint24_and_advance(buffer: *const u8, pos: *mut i32) -> i32 {
     if buffer.is_null() || pos.is_null() {
         return 0;
@@ -1614,7 +1614,7 @@ pub extern "C" fn bb_byte_read_sint24_and_advance(buffer: *const u8, pos: *mut i
     val
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_byte_write_uint_and_advance(
     buffer: *mut u8,
     data: u32,
@@ -1637,7 +1637,7 @@ pub extern "C" fn bb_byte_write_uint_and_advance(
     }
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_byte_read_code_point_and_advance(
     buffer: *const u8,
     code_point_table: *const i32,
@@ -1675,7 +1675,7 @@ pub extern "C" fn bb_byte_read_code_point_and_advance(
     cp
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_byte_read_string_and_advance(
     buffer: *const u8,
     max_length: i32,
@@ -1698,7 +1698,7 @@ pub extern "C" fn bb_byte_read_string_and_advance(
     len
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_byte_advance_behind_string(
     buffer: *const u8,
     max_length: i32,
@@ -1716,7 +1716,7 @@ pub extern "C" fn bb_byte_advance_behind_string(
     len
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_byte_calculate_required_bytes_for_code_points(
     code_points: *const i32,
     code_point_count: i32,
@@ -1729,7 +1729,7 @@ pub extern "C" fn bb_byte_calculate_required_bytes_for_code_points(
     calculate_required_byte_count_to_store_code_points(slice, writes_terminator) as i32
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_byte_write_code_points_and_advance(
     buffer: *mut u8,
     code_points: *const i32,
@@ -1759,14 +1759,14 @@ pub extern "C" fn bb_byte_write_code_points_and_advance(
     }
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_bloom_filter_set(filter: *mut BbBloomFilter, position: i32) {
     if let Some(f) = unsafe { filter.as_mut() } {
         f.set_in_filter(position);
     }
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_bloom_filter_is_in(filter: *const BbBloomFilter, position: i32) -> bool {
     match unsafe { filter.as_ref() } {
         Some(f) => f.is_in_filter(position),
@@ -1774,12 +1774,12 @@ pub extern "C" fn bb_bloom_filter_is_in(filter: *const BbBloomFilter, position: 
     }
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_format_get_version(format_version: i32) -> i32 {
     get_format_version(format_version)
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_format_detect_version(buffer: *const u8, len: usize) -> i32 {
     if buffer.is_null() || len < DICTIONARY_MINIMUM_SIZE {
         return FORMAT_UNKNOWN_VERSION;
@@ -1788,12 +1788,12 @@ pub extern "C" fn bb_format_detect_version(buffer: *const u8, len: usize) -> i32
     detect_format_version(slice)
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_trie_map_bit_shuffled_key(key: u32) -> u32 {
     trie_map_bit_shuffled_key(key)
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_prob_entry_encode(
     flags: u8,
     probability: i32,
@@ -1803,7 +1803,7 @@ pub extern "C" fn bb_prob_entry_encode(
     encode_probability_entry(flags, probability, historical_info, has_historical_info)
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_prob_entry_decode(
     encoded: u64,
     has_historical_info: bool,
@@ -1811,7 +1811,7 @@ pub extern "C" fn bb_prob_entry_decode(
     decode_probability_entry(encoded, has_historical_info)
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_sparse_table_pos_in_index(id: i32, block_size: i32) -> i32 {
     if block_size <= 0 {
         return -1;
@@ -1819,7 +1819,7 @@ pub extern "C" fn bb_sparse_table_pos_in_index(id: i32, block_size: i32) -> i32 
     (id / block_size) * (SPARSE_TABLE_INDEX_SIZE as i32)
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_sparse_table_pos_in_content(
     id: i32,
     index: i32,
@@ -1833,7 +1833,7 @@ pub extern "C" fn bb_sparse_table_pos_in_content(
     (index * block_size + offset) * data_size
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_sparse_table_index_from_content_pos(
     content_pos: i32,
     block_size: i32,

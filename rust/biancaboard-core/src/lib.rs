@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Minimal zero-regex pure-Rust core for BiancaBoard (clipboard privacy + native IME core).
+//! Pure-Rust native core for BiancaBoard (clipboard privacy + dictionary/proximity/suggestion engine).
 //!
-//! Exports both `cdylib` (`libbiancaboard_core.so` for Kotlin JNI) and `staticlib`
-//! (`libbiancaboard_core.a` linked into `libjni_latinime.so` via C ABI).
+//! Exports `libbiancaboard_core.so` (`cdylib` for `ClipboardPrivacyNative`) and `rlib`
+//! consumed directly by the pure-Rust `jni-latinime` crate (`libjni_latinime.so`).
 
 pub mod char_utils;
 pub mod defines;

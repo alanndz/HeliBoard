@@ -3,18 +3,15 @@ name = "biancaboard_core"
 version = "0.1.0"
 edition = "2021"
 license = "GPL-3.0-only"
-description = "Minimal pure-Rust core library for BiancaBoard"
+description = "Pure-Rust native core library for BiancaBoard (clipboard privacy, dictionaries, proximity & typing suggestion engine)"
 
 [lib]
 name = "biancaboard_core"
-crate-type = ["cdylib", "staticlib", "rlib"]
+crate-type = ["cdylib", "rlib"]
+
+[features]
+default = []
+c_ffi = []
 
 [target.'cfg(target_os = "android")'.dependencies]
 jni = { version = "0.21", default-features = false }
-
-[profile.release]
-opt-level = "z"
-lto = true
-codegen-units = 1
-panic = "abort"
-strip = true

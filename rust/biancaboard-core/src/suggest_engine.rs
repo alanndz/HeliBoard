@@ -1877,14 +1877,14 @@ static RUNTIME_DISPATCH_SUGGEST_COUNT: AtomicU64 = AtomicU64::new(0);
 static RUNTIME_DISPATCH_PREDICT_COUNT: AtomicU64 = AtomicU64::new(0);
 static RUNTIME_DISPATCH_EXACT_MATCH_COUNT: AtomicU64 = AtomicU64::new(0);
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_v2_reset_runtime_dispatch_counts() {
     RUNTIME_DISPATCH_SUGGEST_COUNT.store(0, AtomicOrdering::Relaxed);
     RUNTIME_DISPATCH_PREDICT_COUNT.store(0, AtomicOrdering::Relaxed);
     RUNTIME_DISPATCH_EXACT_MATCH_COUNT.store(0, AtomicOrdering::Relaxed);
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_v2_get_runtime_dispatch_counts(
     out_suggest: *mut u64,
     out_predict: *mut u64,
@@ -1901,7 +1901,7 @@ pub extern "C" fn bb_v2_get_runtime_dispatch_counts(
     }
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 #[allow(clippy::too_many_arguments)]
 pub extern "C" fn bb_v2_suggest_typing(
     dict_bytes: *const u8,
@@ -1963,7 +1963,7 @@ pub extern "C" fn bb_v2_suggest_typing(
     Box::into_raw(Box::new(res))
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_v2_predict_next_words(
     dict_bytes: *const u8,
     dict_len: usize,
@@ -1985,7 +1985,7 @@ pub extern "C" fn bb_v2_predict_next_words(
     Box::into_raw(Box::new(res))
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_v2_max_probability_of_exact_matches(
     dict_bytes: *const u8,
     dict_len: usize,

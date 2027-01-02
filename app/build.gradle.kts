@@ -97,13 +97,6 @@ android {
         compose = true
     }
 
-    externalNativeBuild {
-        ndkBuild {
-            path = File("src/main/jni/Android.mk")
-        }
-    }
-    ndkVersion = "28.0.13004108"
-
     packaging {
         jniLibs {
             // shrinks APK by 3 MB, zipped size unchanged

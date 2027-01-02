@@ -527,42 +527,42 @@ pub fn remove_beginning_of_sentence_marker(buf: &mut [i32], code_point_count: us
 
 // ---------- Panic-free C ABI FFI ----------
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_char_is_ascii_upper(c: i32) -> bool {
     is_ascii_upper(c)
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_char_to_lower_case(c: i32) -> i32 {
     to_lower_case(c)
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_char_to_base_code_point(c: i32) -> i32 {
     to_base_code_point(c)
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_char_to_base_lower_case(c: i32) -> i32 {
     to_base_lower_case(c)
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_char_latin_to_lower(c: i32) -> i32 {
     latin_to_lower(c)
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_char_is_intentional_omission(code_point: i32) -> bool {
     is_intentional_omission_code_point(code_point)
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_char_is_in_unicode_space(code_point: i32) -> bool {
     is_in_unicode_space(code_point)
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_char_get_code_point_count(array_size: i32, code_points: *const i32) -> i32 {
     if array_size <= 0 || code_points.is_null() {
         return 0;
@@ -571,7 +571,7 @@ pub extern "C" fn bb_char_get_code_point_count(array_size: i32, code_points: *co
     get_code_point_count(slice) as i32
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_char_get_space_count(code_points: *const i32, length: i32) -> i32 {
     if length <= 0 || code_points.is_null() {
         return 0;
@@ -580,7 +580,7 @@ pub extern "C" fn bb_char_get_space_count(code_points: *const i32, length: i32) 
     get_space_count(slice) as i32
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_char_attach_bos_marker(
     code_points: *mut i32,
     code_point_count: i32,
@@ -593,7 +593,7 @@ pub extern "C" fn bb_char_attach_bos_marker(
     attach_beginning_of_sentence_marker(buf, code_point_count as usize) as i32
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_char_remove_bos_marker(
     code_points: *mut i32,
     code_point_count: i32,

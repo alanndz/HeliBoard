@@ -36,12 +36,12 @@ pub fn encode_raw_probability(raw_probability: f32) -> i32 {
 
 // ---------- Panic-free C ABI FFI ----------
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_probability_backoff(unigram_probability: i32) -> i32 {
     backoff(unigram_probability)
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_probability_compute_for_bigram(
     unigram_probability: i32,
     bigram_probability: i32,
@@ -49,7 +49,7 @@ pub extern "C" fn bb_probability_compute_for_bigram(
     compute_probability_for_bigram(unigram_probability, bigram_probability)
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_probability_encode_raw(raw_probability: f32) -> i32 {
     encode_raw_probability(raw_probability)
 }

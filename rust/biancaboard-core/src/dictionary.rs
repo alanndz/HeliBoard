@@ -708,7 +708,7 @@ fn c_str_to_string(ptr: *const std::os::raw::c_char) -> Option<String> {
     cstr.to_str().ok().map(|s| s.to_string())
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_dict_open(
     path: *const std::os::raw::c_char,
     offset: i64,
@@ -727,7 +727,7 @@ pub extern "C" fn bb_dict_open(
     }
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_dict_close(dict: *mut RustDictionary) {
     if !dict.is_null() {
         unsafe {
@@ -736,7 +736,7 @@ pub extern "C" fn bb_dict_close(dict: *mut RustDictionary) {
     }
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_dict_get_format_version(dict: *const RustDictionary) -> i32 {
     if dict.is_null() {
         return 0;
@@ -744,7 +744,7 @@ pub extern "C" fn bb_dict_get_format_version(dict: *const RustDictionary) -> i32
     unsafe { (&*dict).format_version() }
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_dict_suggest_typing(
     dict: *const RustDictionary,
     proximity_info: *const BbProximityInfo,
@@ -814,7 +814,7 @@ pub extern "C" fn bb_dict_suggest_typing(
     Box::into_raw(Box::new(res))
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_dict_max_prob_exact(
     dict: *const RustDictionary,
     word: *const i32,
@@ -828,7 +828,7 @@ pub extern "C" fn bb_dict_max_prob_exact(
     d.get_max_probability_of_exact_matches(slice)
 }
 
-#[no_mangle]
+#[cfg_attr(feature = "c_ffi", no_mangle)]
 pub extern "C" fn bb_dict_migrate(
     dict: *mut RustDictionary,
     new_dict_path: *const std::os::raw::c_char,
